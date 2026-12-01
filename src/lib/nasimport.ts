@@ -7,7 +7,7 @@ import { cerca, NasErrore, nasConfigurato, scaricaFile } from "./nas";
 import {
   chiaveCache,
   decidi,
-  ORDINE_RE,
+  vuoleTutti,
   type NasDecisione,
   type NasFile,
   type NasRisultato,
@@ -92,9 +92,9 @@ function offline(codici: string[], messaggio: string): EsitoRecupero {
   };
 }
 
-/** Cerca sul NAS: gli ordini e i codici con una copia scelta vogliono tutte le occorrenze. */
+/** Cerca sul NAS: ordini, commesse e i codici con una copia scelta vogliono tutte le occorrenze. */
 async function cercaTutti(codici: string[], scelte: Record<string, string>): Promise<Map<string, NasRisultato>> {
-  const completi = codici.filter((c) => ORDINE_RE.test(c) || scelte[c]);
+  const completi = codici.filter((c) => vuoleTutti(c) || scelte[c]);
   const semplici = codici.filter((c) => !completi.includes(c));
   const [a, b] = await Promise.all([
     semplici.length ? cerca(semplici) : Promise.resolve([]),

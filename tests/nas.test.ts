@@ -131,6 +131,21 @@ describe("decidi", () => {
     expect(d.stato).toBe("trovato");
     expect(d.daImportare[0].nome).toBe("BF1510C-R007887.xlsx");
   });
+  it("commessa: prende la distinta, non il PDF dello schema", () => {
+    const d = decidi({
+      codice: "BB2669C",
+      trovati: 3,
+      pdf: 2,
+      migliore: file({ sorgente: "disegni-commessa", nome: "BB2669C-TN003118.pdf", modificato: "2025-01-21 13:24" }),
+      occorrenze: [
+        file({ sorgente: "disegni-commessa", nome: "BB2669C-TN003118.pdf", modificato: "2025-01-21 13:24", percorso: "pdf" }),
+        file({ sorgente: "distinte", nome: "BB2669C-TN003118.xlsx", estensione: ".xlsx", modificato: "2025-01-21 13:22", percorso: "xlsx" }),
+        file({ sorgente: "disegni-commessa", nome: "SCHEME BB2669C TN003118.pdf", percorso: "schema" }),
+      ],
+    });
+    expect(d.stato).toBe("trovato");
+    expect(d.daImportare.map((f) => f.percorso)).toEqual(["xlsx"]);
+  });
   it("ordine: importa motor list e sensor list più recenti", () => {
     const d = decidi({
       codice: "IT00126COC00104",

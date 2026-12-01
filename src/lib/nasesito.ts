@@ -57,6 +57,14 @@ export const MAX_CODICI = 50;
 /** Numeri d'ordine (conferme d'ordine), es. IT00126COC00104: portano a motor list e sensor list. */
 export const ORDINE_RE = /^IT\d{5,}[A-Z]{2,4}\d{3,}$/i;
 
+/** Commesse (BB2669C, BF1510C, BE2698): portano alla distinta macchina. */
+export const COMMESSA_RE = /^B[A-Z]\d{4}[A-Z]?$/i;
+
+/** Codici per cui serve l'elenco completo delle occorrenze (&tutti=1). */
+export function vuoleTutti(codice: string): boolean {
+  return ORDINE_RE.test(codice) || COMMESSA_RE.test(codice);
+}
+
 /** Estensioni che l'app sa leggere e importa in automatico. */
 const IMPORTABILI = new Set([".pdf", ".xlsx", ".xlsm", ".xls"]);
 const SOLO_CAD = new Set([".dwg", ".dxf"]);
@@ -212,6 +220,27 @@ function decidiOrdine(r: NasRisultato): NasDecisione {
   };
 }
 
+/**
+ * Commessa: la distinta più recente fra le occorrenze "distinte". Il "migliore" del gateway
+ * può essere il PDF dello schema (BB2669C-TN003118.pdf), che all'offerta non serve.
+ */
+function decidiCommessa(r: NasRisultato): NasDecisione | null {
+  const distinte = (r.occorrenze ?? []).filter(
+    (f) => f.sorgente === "distinte" && IMPORTABILI.has(f.estensione) && base(f.nome).startsWith(r.codice)
+  );
+  const scelta = piuRecente(distinte);
+  if (!scelta) return null;
+  const altre = distinte.length > 1 ? ` · ${distinte.length} distinte, puoi sceglierne un'altra` : "";
+  return {
+    codice: r.codice,
+    stato: "trovato",
+    daImportare: [scelta],
+    file: scelta,
+    copie: r.trovati,
+    messaggio: descrivi(scelta) + altre,
+  };
+}
+
 /** Decide cosa fare di un risultato di /cerca. `scelta` = percorso indicato dall'utente. */
 export function decidi(r: NasRisultato, scelta?: string): NasDecisione {
   const vuoto = { codice: r.codice, daImportare: [] as NasFile[], copie: r.trovati };
@@ -235,6 +264,10 @@ export function decidi(r: NasRisultato, scelta?: string): NasDecisione {
   }
 
   if (ORDINE_RE.test(r.codice)) return decidiOrdine(r);
+  if (COMMESSA_RE.test(r.codice)) {
+    const commessa = decidiCommessa(r);
+    if (commessa) return commessa;
+  }
 
   const m = r.migliore;
   if (!m || r.trovati <= 0) {
