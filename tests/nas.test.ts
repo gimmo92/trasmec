@@ -5,6 +5,8 @@ import {
   leggiRispostaCerca,
   nomeEsatto,
   normalizzaCodici,
+  unisciVariante,
+  varianteCommessa,
   type NasFile,
 } from "@/lib/nasesito";
 import { cerca, NasErrore, salute, scaricaFile } from "@/lib/nas";
@@ -145,6 +147,26 @@ describe("decidi", () => {
     });
     expect(d.stato).toBe("trovato");
     expect(d.daImportare.map((f) => f.percorso)).toEqual(["xlsx"]);
+  });
+  it("commessa senza C: usa la distinta trovata con la variante BF0779C", () => {
+    expect(varianteCommessa("BF0779")).toBe("BF0779C");
+    expect(varianteCommessa("BF0779C")).toBeNull();
+    expect(varianteCommessa("R001324")).toBeNull();
+    const distinta = file({
+      sorgente: "distinte",
+      nome: "BF0779C-R007860 - Rev.1.xlsx",
+      estensione: ".xlsx",
+      percorso: "distinta",
+    });
+    const r = unisciVariante(
+      { codice: "BF0779", trovati: 0, pdf: 0, migliore: null, occorrenze: [] },
+      { codice: "BF0779C", trovati: 1, pdf: 0, migliore: distinta, occorrenze: [distinta] },
+      "BF0779"
+    );
+    const d = decidi(r);
+    expect(d.stato).toBe("trovato");
+    expect(d.codice).toBe("BF0779");
+    expect(d.daImportare.map((f) => f.percorso)).toEqual(["distinta"]);
   });
   it("ordine: importa motor list e sensor list più recenti", () => {
     const d = decidi({

@@ -60,6 +60,31 @@ export const ORDINE_RE = /^IT\d{5,}[A-Z]{2,4}\d{3,}$/i;
 /** Commesse (BB2669C, BF1510C, BE2698): portano alla distinta macchina. */
 export const COMMESSA_RE = /^B[A-Z]\d{4}[A-Z]?$/i;
 
+/**
+ * Il gateway cerca il codice come parola intera: "BF0779" non trova "BF0779C-R007860.xlsx".
+ * Per una commessa senza lettera finale cerchiamo anche la variante con la C.
+ */
+export function varianteCommessa(codice: string): string | null {
+  return /^B[A-Z]\d{4}$/i.test(codice) ? `${codice.toUpperCase()}C` : null;
+}
+
+/** Unisce al risultato del codice quello della sua variante (occorrenze senza doppioni). */
+export function unisciVariante(r: NasRisultato | undefined, v: NasRisultato | undefined, codice: string): NasRisultato {
+  const base: NasRisultato = r ?? { codice, trovati: 0, pdf: 0, migliore: null };
+  if (!v || v.trovati <= 0) return base;
+  const visti = new Set<string>();
+  const occorrenze = [...(base.occorrenze ?? []), ...(v.occorrenze ?? (v.migliore ? [v.migliore] : []))].filter(
+    (f) => !visti.has(f.percorso) && visti.add(f.percorso)
+  );
+  return {
+    codice,
+    trovati: Math.max(occorrenze.length, base.trovati + v.trovati),
+    pdf: base.pdf + v.pdf,
+    migliore: base.migliore ?? v.migliore,
+    occorrenze,
+  };
+}
+
 /** Codici per cui serve l'elenco completo delle occorrenze (&tutti=1). */
 export function vuoleTutti(codice: string): boolean {
   return ORDINE_RE.test(codice) || COMMESSA_RE.test(codice);

@@ -7,6 +7,8 @@ import { cerca, NasErrore, nasConfigurato, scaricaFile } from "./nas";
 import {
   chiaveCache,
   decidi,
+  unisciVariante,
+  varianteCommessa,
   vuoleTutti,
   type NasDecisione,
   type NasFile,
@@ -96,11 +98,19 @@ function offline(codici: string[], messaggio: string): EsitoRecupero {
 async function cercaTutti(codici: string[], scelte: Record<string, string>): Promise<Map<string, NasRisultato>> {
   const completi = codici.filter((c) => vuoleTutti(c) || scelte[c]);
   const semplici = codici.filter((c) => !completi.includes(c));
-  const [a, b] = await Promise.all([
+  const varianti = codici.flatMap((c) => varianteCommessa(c) ?? []).filter((v) => !codici.includes(v));
+  const [a, b, c] = await Promise.all([
     semplici.length ? cerca(semplici) : Promise.resolve([]),
     completi.length ? cerca(completi, { tutti: true }) : Promise.resolve([]),
+    varianti.length ? cerca(varianti, { tutti: true }) : Promise.resolve([]),
   ]);
-  return new Map([...a, ...b].map((r) => [r.codice, r]));
+  const mappa = new Map([...a, ...b].map((r) => [r.codice, r]));
+  const perVariante = new Map(c.map((r) => [r.codice, r]));
+  for (const codice of codici) {
+    const v = varianteCommessa(codice);
+    if (v && perVariante.has(v)) mappa.set(codice, unisciVariante(mappa.get(codice), perVariante.get(v), codice));
+  }
+  return mappa;
 }
 
 /**
@@ -177,7 +187,12 @@ export async function recuperaDalNas(
 
 /** Tutte le copie di un codice, per scegliere a mano. */
 export async function copieDiCodice(codice: string): Promise<NasFile[]> {
-  const [r] = await cerca([codice], { tutti: true });
+  const variante = varianteCommessa(codice);
+  const [[trovato], [perVariante]] = await Promise.all([
+    cerca([codice], { tutti: true }),
+    variante ? cerca([variante], { tutti: true }) : Promise.resolve([]),
+  ]);
+  const r = variante ? unisciVariante(trovato, perVariante, codice) : trovato;
   if (!r) return [];
   const tutte = r.occorrenze?.length ? r.occorrenze : r.migliore ? [r.migliore] : [];
   return tutte;
