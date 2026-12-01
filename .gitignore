@@ -40,6 +40,7 @@ next-env.d.ts
 /src/lib/ordini.ts
 /src/app/api/ordini/
 /data/ordini.json
+/data/nas-import.json
 
 # cache del controllo design
 /.impeccable/hook.cache.json

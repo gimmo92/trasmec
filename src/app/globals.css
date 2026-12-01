@@ -1603,3 +1603,93 @@ button.danger:hover:not(:disabled) {
   gap: 8px;
   font-size: 12px;
 }
+
+/* Recupero dal NAS */
+.nas-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+
+.nas-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.nas-row input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.nas-esiti,
+.nas-copie ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nas-esiti li,
+.nas-copie li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.nas-msg,
+.nas-percorso {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.nas-percorso {
+  font-size: 12px;
+}
+
+.nas-stato {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.nas-stato.trovato {
+  color: var(--green);
+  border-color: var(--green);
+}
+
+.nas-stato.solo-dwg,
+.nas-stato.da-scegliere {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.nas-stato.non-trovato,
+.nas-stato.nas-offline,
+.nas-stato.errore {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.nas-copie {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 0;
+  cursor: pointer;
+}

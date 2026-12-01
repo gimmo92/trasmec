@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CaricaDocumenti from "@/components/CaricaDocumenti";
+import RecuperaNas from "@/components/RecuperaNas";
 import { DOC_KIND_LABEL, FILE_GENERALI, type DocumentoFile } from "@/lib/types";
 
 interface ArchivioDistinta extends DocumentoFile {
@@ -58,6 +59,13 @@ function Elimina({
       Elimina
     </button>
   );
+}
+
+/** Codici da cercare sul NAS per un ordine: numero d'ordine (motor/sensor list) e commesse (distinte). */
+function codiciNas(order: DocumentoFile): string[] {
+  const numero = order.name.match(/IT\d{5,}[A-Z]{2,4}\d{3,}/i)?.[0];
+  const commesse = order.codes?.length ? order.codes : order.code ? [order.code] : [];
+  return [...new Set([...(numero ? [numero] : []), ...commesse].map((c) => c.toUpperCase()))].slice(0, 50);
 }
 
 function orderCodesLabel(order: DocumentoFile): string {
@@ -237,6 +245,16 @@ export default function Archivio() {
                   {formatCaricato(order.modified)} · {formatSize(order.sizeBytes)}
                   {orderCodesLabel(order) ? ` · ${orderCodesLabel(order)}` : ""}
                 </p>
+                <RecuperaNas
+                  codiciIniziali={codiciNas(order)}
+                  onImportati={async () => {
+                    try {
+                      await reload();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : String(err));
+                    }
+                  }}
+                />
                 {rows.length === 0 && <p className="hint">Nessun file associato a questa offerta.</p>}
                 {rows.map((file) => (
                   <DistintaCard

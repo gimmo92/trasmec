@@ -6,6 +6,7 @@ import {
   type AllegatoMail,
   type ImmagineMail,
 } from "@/lib/offertacliente";
+import { readDocumento } from "@/lib/documenti";
 import { prepareApp } from "@/lib/prepare";
 import type { SorgenteCaricato } from "@/lib/sorgente";
 
@@ -46,6 +47,18 @@ export async function POST(req: NextRequest) {
     for (const item of form.getAll("sorgente")) {
       if (item instanceof File) {
         sorgenti.push({ name: item.name, data: Buffer.from(await item.arrayBuffer()) });
+      }
+    }
+    // File recuperati dal NAS: già in archivio, si leggono da lì (distinte Excel e PDF interi).
+    for (const item of form.getAll("sorgenteArchivio")) {
+      if (typeof item !== "string" || !item.trim()) continue;
+      const name = item.trim();
+      if (sorgenti.some((s) => s.name === name)) continue;
+      try {
+        const leggibile = /\.(xlsx|xlsm|xls|pdf)$/i.test(name);
+        sorgenti.push(leggibile ? { name, data: await readDocumento(name) } : { name });
+      } catch {
+        sorgenti.push({ name });
       }
     }
     for (const item of form.getAll("sorgenteNome")) {

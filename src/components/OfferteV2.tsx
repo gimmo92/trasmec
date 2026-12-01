@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState, type ReactNode } from "react";
+import RecuperaNas from "@/components/RecuperaNas";
 
 interface RigaRichiesta {
   id: string;
@@ -165,6 +166,8 @@ export default function OfferteV2() {
   const [sorgenti, setSorgenti] = useState<File[]>([]);
   const [sorgentiError, setSorgentiError] = useState<string | null>(null);
   const sorgentiRef = useRef<HTMLInputElement>(null);
+  /** File presi dal NAS: sono già in archivio, al server va solo il nome. */
+  const [sorgentiNas, setSorgentiNas] = useState<string[]>([]);
 
   const aggiungiSorgenti = (list: FileList | null) => {
     setSorgentiError(null);
@@ -269,6 +272,7 @@ export default function OfferteV2() {
         if (isExcel(file.name) || pdf) body.append("sorgente", file);
         else body.append("sorgenteNome", file.name);
       }
+      for (const nome of sorgentiNas) body.append("sorgenteArchivio", nome);
       body.append(
         "righe",
         JSON.stringify(
@@ -388,9 +392,30 @@ export default function OfferteV2() {
               </button>
             </div>
           ))}
+          {sorgentiNas.map((nome) => (
+            <div className="v2-mail-file" key={`nas:${nome}`}>
+              <div>
+                <div className="v2-mail-name">{nome}</div>
+                <div className="v2-mail-meta">dal NAS · {isExcel(nome) ? "distinta, letta per i pezzi" : "disegno"}</div>
+              </div>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => setSorgentiNas((prev) => prev.filter((n) => n !== nome))}
+              >
+                Rimuovi
+              </button>
+            </div>
+          ))}
           <button type="button" onClick={() => sorgentiRef.current?.click()}>
-            {sorgenti.length ? "Aggiungi file" : "Carica file sorgente"}
+            {sorgenti.length || sorgentiNas.length ? "Aggiungi file" : "Carica file sorgente"}
           </button>
+          <RecuperaNas
+            codiciIniziali={commessa.trim() ? [commessa.trim().toUpperCase()] : []}
+            onImportati={(nomi) =>
+              setSorgentiNas((prev) => [...prev, ...nomi.filter((n) => !prev.includes(n))])
+            }
+          />
           <span className="v2-mail-meta">
             Distinta Excel e disegni del pezzo. Se li carichi, l&apos;offerta usa questi file invece
             di cercarli per ticket o commessa.
