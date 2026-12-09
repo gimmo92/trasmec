@@ -462,6 +462,8 @@ function configChainPitch(grid: Grid): string {
 /**
  * Settori dentati del riquadro Hubs for Sectors (teste motrice e di rinvio).
  * Il codice listino è SECTOR-Z10-P142: denti della colonna z, passo della catena.
+ * La testa motrice usa i settori Z, quella di rinvio i settori R (SECTOR-R10-P142 → KIT-SET-R10-P142):
+ * con gli stessi denti sulle due teste escono due righe distinte, non una da 2.
  */
 function addToothedSectors(
   grid: Grid,
@@ -487,19 +489,20 @@ function addToothedSectors(
       const teeth = cellStr(data[zCol]).replace(/^z\s*=?\s*/i, "");
       if (!qty || qty <= 0 || !/^\d+$/.test(teeth)) continue;
       const z = teeth.padStart(2, "0");
+      const side = /return|rinvio/i.test(name) ? "R" : "Z";
       if (!pitch) {
-        warnings.push(`Settori z=${z}: passo catena non trovato, codice listino non assegnato.`);
+        warnings.push(`Settori ${side}=${z}: passo catena non trovato, codice listino non assegnato.`);
         push({
-          partNumber: `SECTOR-Z${z}`,
-          descriptionEN: `Toothed SECTOR Z=${z}`,
+          partNumber: `SECTOR-${side}${z}`,
+          descriptionEN: `Toothed SECTOR ${side}=${z}`,
           qty,
           um: "NR",
         });
         continue;
       }
       push({
-        partNumber: `SECTOR-Z${z}-P${pitch}`,
-        descriptionEN: `Toothed SECTOR Z=${z} P=${pitch}`,
+        partNumber: `SECTOR-${side}${z}-P${pitch}`,
+        descriptionEN: `Toothed SECTOR ${side}=${z} P=${pitch}`,
         qty,
         um: "NR",
       });

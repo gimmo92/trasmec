@@ -121,8 +121,12 @@ function tmSheetKey(desc: string): string | null {
 
 function familyToken(desc: string, token: string): string {
   if (/^SECTOR$/i.test(token)) {
-    const spec = desc.match(/Z\s*=\s*(\d+)(?:\D+P\s*=\s*(\d+))?/i);
-    if (spec) return spec[2] ? `Z${spec[1]} P${spec[2]}` : `Z${spec[1]}`;
+    // Z = testa motrice, R = testa di rinvio (vedi addToothedSectors).
+    const spec = desc.match(/\b([ZR])\s*=\s*(\d+)(?:\D+P\s*=\s*(\d+))?/i);
+    if (spec) {
+      const side = spec[1].toUpperCase();
+      return spec[3] ? `${side}${spec[2]} P${spec[3]}` : `${side}${spec[2]}`;
+    }
   }
   const chainType = desc.match(/(\d{4,})\s*(MN|CN)/i);
   if (chainType && /chain|trasport|convey/i.test(`${token} ${desc}`)) {
