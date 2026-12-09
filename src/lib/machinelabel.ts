@@ -78,3 +78,20 @@ export function offerUnit(um?: string): string {
   if (!um || um.toUpperCase() === "NR") return "PZ";
   return um.toUpperCase();
 }
+
+/** Sigla iniziale della macchina: TB800 → TB, TK40HPV → TK, COC-CI500S → COC, CL-… → CL. */
+export function machineSigla(m: Pick<MachineSection, "machineType" | "description">): string {
+  const type = (m.machineType || "").trim();
+  const fromType = /^B[A-Z]\d{4}/i.test(type) ? "" : type.match(/^[A-Z]+/i)?.[0] ?? "";
+  if (fromType) return fromType.slice(0, 5).toUpperCase();
+  return ((m.description || "").trim().match(/^[A-Z]+/i)?.[0] ?? "").slice(0, 5).toUpperCase();
+}
+
+/** Riga titolo della macchina in offerta: "BB2669C POS.900.01 TB800 – L=191674". */
+export function machineTitle(
+  m: Pick<MachineSection, "jobNr" | "itemCode" | "layoutPosition" | "machineType" | "description">
+): string {
+  const code = m.jobNr || m.itemCode || "";
+  const pos = (m.layoutPosition || "").replace(/^POS\.\s*/i, "").trim();
+  return [code, pos ? `POS.${pos}` : "", machineLabel(m)].filter(Boolean).join(" ");
+}

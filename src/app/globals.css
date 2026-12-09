@@ -607,6 +607,7 @@ button.danger:hover:not(:disabled) {
 .offer col.c-n { width: 28px; }
 .offer col.c-project { width: 112px; }
 .offer col.c-machine { width: 120px; }
+.offer col.c-sigla { width: 40px; }
 .offer col.c-code { width: 84px; }
 .offer col.c-um { width: 34px; }
 .offer col.c-qty { width: 68px; }
@@ -1933,4 +1934,9 @@ button.link {
 }
 .v2-section .v2-row input {
   background: var(--panel-2);
+}
+.machine-head .mnum {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
 }

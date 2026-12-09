@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DOC_KIND_LABEL, FILE_GENERALI, type DocumentoFile, type MachineSection, type Offer, type OffertaStoricoVoce, type ProposalLine } from "@/lib/types";
 import { compoundFillIndex, isNonSeSensorLine, supportFillIndex } from "@/lib/highlight";
-import { machineLabel, offerUnit, projectLabel } from "@/lib/machinelabel";
+import { machineLabel, machineSigla, machineTitle, offerUnit, projectLabel } from "@/lib/machinelabel";
 import { classifyComponent } from "@/lib/spareclass";
 
 interface Health {
@@ -78,12 +78,14 @@ function LinesTable({
     return <div className="muted-row">— nessuno —</div>;
   const project = projectLabel(machine);
   const description = machineLabel(machine);
+  const sigla = machineSigla(machine);
   return (
     <table>
       <colgroup>
         <col className="c-n" />
         <col className="c-project" />
         <col className="c-machine" />
+        <col className="c-sigla" />
         <col className="c-code" />
         <col className="c-desc" />
         <col className="c-um" />
@@ -100,6 +102,7 @@ function LinesTable({
           <th>N.</th>
           <th>Project</th>
           <th title="Macchina da COC o distinta">Description</th>
+          <th title="Sigla della macchina">Type</th>
           <th>Cod.</th>
           <th title="Descrizione componente">Description</th>
           <th>U.M.</th>
@@ -130,6 +133,7 @@ function LinesTable({
             <td className="num">{start + i}</td>
             <td>{project}</td>
             <td>{description}</td>
+            <td>{sigla}</td>
             <td>
               {l.code}
               {l.bomCode ? (
@@ -180,15 +184,14 @@ function MachineBlock({
   start: number;
   onRemoveLine: (kind: LineKind, index: number) => void;
 }) {
-  const pos = (m.layoutPosition || "").replace(/^POS\.\s*/i, "").trim();
-  const posLabel = pos ? (/^\d/.test(pos) ? `POS. ${pos}` : pos) : "";
-  const title = [m.jobNr, posLabel, m.machineType]
-    .filter(Boolean)
-    .join("  ·  ");
+  const title = machineTitle(m);
   return (
     <div className="machine">
       <div className="machine-head">
-        <span className="mtitle">{title || m.itemCode}</span>
+        <span className="mtitle">
+          <span className="mnum">{start}</span> {machineSigla(m) ? `${machineSigla(m)} · ` : ""}
+          {title || m.itemCode}
+        </span>
         {m.atexConfig ? <span className="tag atex">{m.atexConfig}</span> : null}
       </div>
       {m.description ? <div className="mdesc">{m.description}</div> : null}
@@ -197,7 +200,7 @@ function MachineBlock({
       <LinesTable
         lines={m.spares}
         machine={m}
-        start={start}
+        start={start + 1}
         onRemove={(i) => onRemoveLine("spares", i)}
       />
 
@@ -205,7 +208,7 @@ function MachineBlock({
       <LinesTable
         lines={m.motors}
         machine={m}
-        start={start + m.spares.length}
+        start={start + 1 + m.spares.length}
         onRemove={(i) => onRemoveLine("motors", i)}
       />
 
@@ -213,7 +216,7 @@ function MachineBlock({
       <LinesTable
         lines={m.sensors}
         machine={m}
-        start={start + m.spares.length + m.motors.length}
+        start={start + 1 + m.spares.length + m.motors.length}
         onRemove={(i) => onRemoveLine("sensors", i)}
       />
     </div>
@@ -768,7 +771,8 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
               const start = offer.machines
                 .slice(0, index)
                 .reduce(
-                  (n, prev) => n + prev.spares.length + prev.motors.length + prev.sensors.length,
+                  // +1: la riga titolo della macchina ha il suo numero, come nell'Excel.
+                  (n, prev) => n + 1 + prev.spares.length + prev.motors.length + prev.sensors.length,
                   1
                 );
               return (

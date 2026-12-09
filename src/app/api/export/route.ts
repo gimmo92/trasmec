@@ -7,7 +7,7 @@ import { listDocumentiClassificati, resolveDocumento } from "@/lib/documenti";
 import { readWearLifetimes, wearLifetimeHours, wearLifetimeTable, type WearLifetime } from "@/lib/lifetime";
 import { prepareApp } from "@/lib/prepare";
 import { classifyComponent } from "@/lib/spareclass";
-import { machineLabel, offerUnit, projectLabel } from "@/lib/machinelabel";
+import { machineLabel, machineSigla, machineTitle, offerUnit, projectLabel } from "@/lib/machinelabel";
 import { applyPriceToLine } from "@/lib/ypri";
 import { getIstruzioni, hydrateIstruzioni } from "@/lib/istruzioni";
 import { EXPORT_COLUMNS, colonneDaNascondere, type ExportColumn } from "@/lib/exportcolumns";
@@ -20,6 +20,22 @@ const SENSOR_YELLOW = "FFFFFF00";
 /** Ultima colonna del margine verde, a destra di WEAR PART. */
 const LIFETIME_COL = 29;
 const LIFETIME_HEADER = "WEAR PARTS ESTIMATED LIFETIME (HRS)";
+/** Sigla della macchina (TB, TK…) e codice articolo. */
+const SIGLA_COL = 9;
+const CODE_COL = 10;
+
+/** Separa la sigla (I) dal codice (J), che nel template sono un'unica cella. */
+function splitSiglaCode(row: ExcelJS.Row) {
+  const sigla = row.getCell(SIGLA_COL);
+  const code = row.getCell(CODE_COL);
+  const codeFont = sigla.font;
+  sigla.border = { ...sigla.border, right: { style: "thin", color: { theme: 1 } } };
+  sigla.alignment = { horizontal: "center", vertical: "middle" };
+  sigla.font = { ...(code.font ?? {}), bold: false };
+  code.border = { ...code.border, left: { style: "thin", color: { theme: 1 } } };
+  code.font = codeFont;
+  code.alignment = { horizontal: "left", vertical: "middle" };
+}
 
 const solid = (argb: string): ExcelJS.Fill => ({
   type: "pattern",
@@ -92,6 +108,16 @@ async function buildOfferWorkbook(offer: Offer): Promise<ExcelJS.Buffer> {
   // La colonna Project del template è stretta; con la POS del COC serve più spazio.
   ws.getColumn("G").width = 24;
 
+  // I e J nel template sono un'unica cella COD.: I diventa la colonna della sigla macchina (TB, TK…).
+  ws.getColumn(SIGLA_COL).width = 7;
+  const siglaHeader = ws.getCell(11, SIGLA_COL);
+  siglaHeader.value = "TYPE";
+  siglaHeader.font = { ...(ws.getCell(11, CODE_COL).font ?? {}), bold: true };
+  siglaHeader.alignment = { horizontal: "center", vertical: "middle" };
+  siglaHeader.border = { ...siglaHeader.border, right: { style: "thin" } };
+  const codeHeader = ws.getCell(11, CODE_COL);
+  codeHeader.border = { ...codeHeader.border, left: { style: "thin" } };
+
   const setValue = (addr: string, value: string) => {
     ws.getCell(addr).value = value;
   };
@@ -115,7 +141,9 @@ async function buildOfferWorkbook(offer: Offer): Promise<ExcelJS.Buffer> {
     row.getCell(6).value = lineNo;
     row.getCell(7).value = projectLabel(m);
     row.getCell(8).value = machineDescription(m);
-    row.getCell(9).value = l.code;
+    splitSiglaCode(row);
+    row.getCell(SIGLA_COL).value = machineSigla(m);
+    row.getCell(CODE_COL).value = l.code;
     row.getCell(11).value = l.descriptionEN || l.descriptionIT || "";
     const um = offerUnit(l.um);
     row.getCell(16).value = um;
@@ -176,15 +204,36 @@ async function buildOfferWorkbook(offer: Offer): Promise<ExcelJS.Buffer> {
     }
   };
 
+  /** Prima riga di ogni commessa: titolo macchina con posizione e lunghezza. */
+  const writeTitle = (m: MachineSection, lineNo: number) => {
+    const row = ws.getRow(r);
+    applySnapshot(row, proto);
+    row.getCell(6).value = lineNo;
+    row.getCell(7).value = projectLabel(m);
+    row.getCell(8).value = machineDescription(m);
+    splitSiglaCode(row);
+    row.getCell(SIGLA_COL).value = machineSigla(m);
+    const title = row.getCell(CODE_COL);
+    title.value = machineTitle(m);
+    title.font = { ...(title.font ?? {}), bold: true };
+    title.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+    row.getCell(17).numFmt = "General";
+    row.getCell(19).numFmt = "General";
+    r++;
+  };
+
   let lineNo = 1;
   for (const m of offer.machines ?? []) {
     const lines: ProposalLine[] = [...m.spares, ...m.motors, ...m.sensors];
+    writeTitle(m, lineNo++);
     if (!lines.length) {
       const row = ws.getRow(r);
       applySnapshot(row, proto);
       row.getCell(6).value = null;
       row.getCell(7).value = projectLabel(m);
       row.getCell(8).value = machineDescription(m);
+      splitSiglaCode(row);
+      row.getCell(SIGLA_COL).value = machineSigla(m);
       row.getCell(11).value = "\u2014 nessun componente \u2014";
       row.getCell(11).font = { ...row.getCell(11).font, italic: true, color: { argb: "FF999999" } };
       row.getCell(17).numFmt = "General";
