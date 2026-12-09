@@ -2,7 +2,7 @@ import type { BomRow, DocumentoFile, MachineSection, Offer, ProposalLine, SpareI
 import { listDocumentiClassificati, resolveDocumento } from "./documenti";
 import { parseBomForOffer, parseNum, recommendedFromInstalled, isSparePartCode } from "./excel";
 import { parseMotorList, parseSensorList, groupByJobBase } from "./motorsensor";
-import { parseOrderPdf } from "./orderpdf";
+import { extractPdfText, parseOrderPdf } from "./orderpdf";
 import { getSpareCodeMap, type SpareCodeMap } from "./spareindex";
 import { listIndici } from "./indici";
 import {
@@ -677,6 +677,68 @@ function linesFromGroup(
  *  - + gruppo cuscinetti: sotto l'assieme, cuscinetti gialli della scheda listino
  *  - poi motori (ML, solo codice MR…) e sensori (SL)
  */
+/** Lunghezza di sviluppo del tappeto per disegno TP: chiave = nome file in maiuscolo senza estensione. */
+interface BeltLength {
+  name: string;
+  code: string;
+  length: string;
+}
+
+/** «Sviluppo / Development: 31 m» nella scheda tappeto TP-…; il numero resta com'è scritto (31, 31,5). */
+export function beltLengthFromText(text: string): string | null {
+  const m = text.match(/(?:sviluppo|development)[^:\n]*:\s*(\d+(?:[.,]\d+)?)\s*m(?![a-z])/i);
+  return m ? m[1] : null;
+}
+
+async function readBeltLengths(tpDocs: DocumentoFile[]): Promise<BeltLength[]> {
+  const out: BeltLength[] = [];
+  for (const doc of tpDocs) {
+    if (!/\.pdf$/i.test(doc.name)) continue;
+    try {
+      const length = beltLengthFromText(await extractPdfText(resolveDocumento(doc.path)));
+      if (length) {
+        out.push({ name: doc.name.replace(/\.[^.]+$/, "").toUpperCase(), code: (doc.code ?? "").toUpperCase(), length });
+      }
+    } catch {
+      // Disegno illeggibile: la riga tappeto resta senza lunghezza (avviso sotto).
+    }
+  }
+  return out;
+}
+
+/**
+ * Tappeti: in fondo alla descrizione la lunghezza di sviluppo del disegno TP- della stessa commessa,
+ * "L=31" senza unità. La riga tappeto ha come codice il numero del disegno (TP-VR-0006-TN003377).
+ */
+function applyBeltLengths(machine: MachineSection, lengths: BeltLength[]): void {
+  const base = machine.itemCode.toUpperCase();
+  const ofMachine = lengths.filter((l) => l.code === base);
+  for (const line of machine.spares) {
+    // Solo la riga del tappeto (codice TP-… o «Belt development»), non i rulli guida tappeto.
+    const isBelt =
+      /^TP-/i.test(line.code) ||
+      /belt\s+development|sviluppo\s+tappeto/i.test(`${line.descriptionEN ?? ""} ${line.descriptionIT ?? ""}`);
+    if (!isBelt) continue;
+    const code = line.code.toUpperCase();
+    const match =
+      ofMachine.find((l) => l.name === code) ??
+      ofMachine.find((l) => code.startsWith("TP-") && l.name.startsWith(code)) ??
+      (ofMachine.length === 1 ? ofMachine[0] : undefined);
+    if (!match) {
+      if (/^TP-/i.test(line.code)) {
+        machine.warnings.push(`Tappeto ${line.code}: disegno TP- non trovato in archivio, lunghezza non indicata.`);
+      }
+      continue;
+    }
+    const suffix = `L=${match.length}`;
+    for (const key of ["descriptionEN", "descriptionIT"] as const) {
+      const text = line[key];
+      if (text && !/\bL\s*=\s*\d/i.test(text)) line[key] = `${text} ${suffix}`;
+    }
+    if (!line.descriptionEN && !line.descriptionIT) line.descriptionEN = suffix;
+  }
+}
+
 function fmt(value: number): string {
   return value.toLocaleString("it-IT", { maximumFractionDigits: 3 });
 }
@@ -1067,6 +1129,12 @@ export async function buildSparePartsOffer(
     drawingDocs.map((d) => ({ name: d.name, full: resolveDocumento(d.path) }))
   );
 
+  const beltLengths = await readBeltLengths(
+    docs.filter(
+      (d) => d.kind === "disegno" && /^TP-/i.test(d.name) && d.code && allowed.has(d.code.toUpperCase())
+    )
+  );
+
   const machines: MachineSection[] = [];
 
   for (const item of order.includedItems) {
@@ -1167,6 +1235,7 @@ export async function buildSparePartsOffer(
   for (const machine of refined.machines) {
     keepChainAssemblySuffix(machine.spares);
     applyTransmissionChains(machine.spares, catalog, machine.warnings);
+    applyBeltLengths(machine, beltLengths);
   }
 
   const customerCode =
