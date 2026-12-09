@@ -1956,3 +1956,7 @@ button.link {
 .offerte-table tr.on > td {
   border-bottom-color: transparent;
 }
+.collega-apri {
+  margin-top: 10px;
+  font-size: 13px;
+}

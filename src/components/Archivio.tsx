@@ -87,7 +87,7 @@ export default function Archivio() {
   const [ordini, setOrdini] = useState<DocumentoFile[]>([]);
   const [distinte, setDistinte] = useState<ArchivioDistinta[]>([]);
   const [generali, setGenerali] = useState<DocumentoFile[]>([]);
-  const [altri, setAltri] = useState<DocumentoFile[]>([]);
+  const [altri, setAltri] = useState<ArchivioDistinta[]>([]);
   const [cloud, setCloud] = useState(false);
   const [query, setQuery] = useState("");
   const [selezionata, setSelezionata] = useState("");
@@ -121,11 +121,13 @@ export default function Archivio() {
       .finally(() => setLoading(false));
   }, [reload]);
 
+  /** Distinte e liste (collegate da sole per commessa) + disegni e altri file (collegati a mano). */
+  const collegabili = useMemo(() => [...distinte, ...altri], [distinte, altri]);
   const contaCollegate = useMemo(() => {
     const conta = new Map<string, number>();
-    for (const file of distinte) for (const name of file.ordini) conta.set(name, (conta.get(name) ?? 0) + 1);
+    for (const file of collegabili) for (const name of file.ordini) conta.set(name, (conta.get(name) ?? 0) + 1);
     return conta;
-  }, [distinte]);
+  }, [collegabili]);
 
   const ordiniVisibili = useMemo(
     () =>
@@ -134,16 +136,20 @@ export default function Archivio() {
   );
   const loose = useMemo(() => distinte.filter((file) => file.ordini.length === 0), [distinte]);
 
+  /** Distinte e liste devono restare su almeno un'offerta; disegni e altri file no. */
+  const obbligatorio = (file: ArchivioDistinta) => distinte.some((row) => row.name === file.name);
+
   async function salvaCollegamenti(file: ArchivioDistinta, next: string[]): Promise<boolean> {
-    if (ordini.length > 0 && next.length === 0) {
-      setError("Ogni file va collegato ad almeno un'offerta");
+    if (obbligatorio(file) && ordini.length > 0 && next.length === 0) {
+      setError("Ogni distinta o lista va collegata ad almeno un'offerta");
       return false;
     }
     setError("");
-    const previous = distinte;
-    setDistinte((rows) =>
-      rows.map((row) => (row.name === file.name ? { ...row, ordini: next, manual: true } : row))
-    );
+    const previous = { distinte, altri };
+    const aggiorna = (rows: ArchivioDistinta[]) =>
+      rows.map((row) => (row.name === file.name ? { ...row, ordini: next, manual: true } : row));
+    setDistinte(aggiorna);
+    setAltri(aggiorna);
     const res = await fetch("/api/archivio", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -151,9 +157,20 @@ export default function Archivio() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setDistinte(previous);
+      setDistinte(previous.distinte);
+      setAltri(previous.altri);
       setError(String(data.error || "Collegamenti non salvati"));
       return false;
+    }
+    return true;
+  }
+
+  /** Collega a un'offerta i file scelti dall'archivio, tenendo i loro collegamenti esistenti. */
+  async function collegaAOfferta(orderName: string, nomi: string[]): Promise<boolean> {
+    for (const nome of nomi) {
+      const file = collegabili.find((row) => row.name === nome);
+      if (!file || file.ordini.includes(orderName)) continue;
+      if (!(await salvaCollegamenti(file, [...file.ordini, orderName]))) return false;
     }
     return true;
   }
@@ -181,6 +198,7 @@ export default function Archivio() {
       file={file}
       ordini={ordini}
       deleting={deleting === file.name}
+      obbligatorio={obbligatorio(file)}
       onSave={(next) => salvaCollegamenti(file, next)}
       onDelete={deleteFile}
     />
@@ -250,7 +268,7 @@ export default function Archivio() {
                   <tr>
                     <th>File</th>
                     <th>Caricato il</th>
-                    <th className="num">Distinte collegate</th>
+                    <th className="num">File collegati</th>
                     <th className="azioni">
                       <span className="sr-only">Azioni</span>
                     </th>
@@ -259,7 +277,7 @@ export default function Archivio() {
                 <tbody>
                   {ordiniVisibili.map((order) => {
                     const aperta = selezionata === order.name;
-                    const collegati = distinte.filter((file) => file.ordini.includes(order.name));
+                    const collegati = collegabili.filter((file) => file.ordini.includes(order.name));
                     return (
                     <Fragment key={order.name}>
                     <tr
@@ -293,6 +311,11 @@ export default function Archivio() {
                           ) : (
                             collegati.map((file) => card(file, `${order.name}:${file.name}`))
                           )}
+                          <CollegaFile
+                            key={`collega:${order.name}`}
+                            candidati={collegabili.filter((file) => !file.ordini.includes(order.name))}
+                            onSave={(nomi) => collegaAOfferta(order.name, nomi)}
+                          />
                         </td>
                       </tr>
                     )}
@@ -325,24 +348,14 @@ export default function Archivio() {
             </section>
           )}
 
-          {altri.length > 0 && (
+          {altri.some((file) => file.ordini.length === 0) && (
             <section className="order-group">
-              <h3>Altri documenti ({altri.length})</h3>
-              {altri.map((file) => (
-                <div key={file.name} className="distinta-card static">
-                  <div>
-                    <div className="name">{file.name}</div>
-                    <div className="sub">
-                      {formatSize(file.sizeBytes)} · {formatCaricato(file.modified)}
-                    </div>
-                  </div>
-                  <div className="file-actions">
-                    <span className={`badge ${file.kind}`}>{DOC_KIND_LABEL[file.kind]}</span>
-                    <Scarica name={file.name} />
-                    <AltreAzioni name={file.name} busy={deleting === file.name} onDelete={deleteFile} />
-                  </div>
-                </div>
-              ))}
+              <h3>Altri documenti non collegati ({altri.filter((file) => file.ordini.length === 0).length})</h3>
+              <p className="hint">
+                Disegni e altri file: collegali a un&apos;offerta con «Modifica collegamenti» o, dalla tabella,
+                con «Collega file dall&apos;archivio».
+              </p>
+              {altri.filter((file) => file.ordini.length === 0).map((file) => card(file, `altro:${file.name}`))}
             </section>
           )}
         </>
@@ -399,12 +412,14 @@ function DistintaCard({
   file,
   ordini,
   deleting,
+  obbligatorio,
   onSave,
   onDelete,
 }: {
   file: ArchivioDistinta;
   ordini: DocumentoFile[];
   deleting: boolean;
+  obbligatorio: boolean;
   onSave: (next: string[]) => Promise<boolean>;
   onDelete: (name: string) => void;
 }) {
@@ -440,6 +455,7 @@ function DistintaCard({
           <ModificaCollegamenti
             ordini={ordini}
             iniziali={file.ordini}
+            obbligatorio={obbligatorio}
             onCancel={() => setEditing(false)}
             onSave={async (next) => {
               if (await onSave(next)) setEditing(false);
@@ -459,11 +475,13 @@ function DistintaCard({
 function ModificaCollegamenti({
   ordini,
   iniziali,
+  obbligatorio,
   onCancel,
   onSave,
 }: {
   ordini: DocumentoFile[];
   iniziali: string[];
+  obbligatorio: boolean;
   onCancel: () => void;
   onSave: (next: string[]) => Promise<void>;
 }) {
@@ -471,7 +489,7 @@ function ModificaCollegamenti({
   const [filtro, setFiltro] = useState("");
   const [saving, setSaving] = useState(false);
   const visibili = ordini.filter((order) => cerca(filtro, order.name, ...(order.codes ?? [])));
-  const vuoto = scelti.size === 0;
+  const vuoto = obbligatorio && scelti.size === 0;
 
   return (
     <div className="collega-pop">
@@ -525,6 +543,101 @@ function ModificaCollegamenti({
           }}
         >
           {saving ? "Salvo…" : "Salva"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Nell'offerta aperta: sceglie dall'archivio file da collegare (disegni, distinte di altre commesse…). */
+function CollegaFile({
+  candidati,
+  onSave,
+}: {
+  candidati: ArchivioDistinta[];
+  onSave: (nomi: string[]) => Promise<boolean>;
+}) {
+  const [aperto, setAperto] = useState(false);
+  const [filtro, setFiltro] = useState("");
+  const [scelti, setScelti] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
+  if (!aperto) {
+    return (
+      <button type="button" className="link collega-apri" onClick={() => setAperto(true)}>
+        + Collega file dall&apos;archivio
+      </button>
+    );
+  }
+
+  const visibili = candidati.filter((file) => cerca(filtro, file.name, file.code, ...(file.codes ?? [])));
+  const chiudi = () => {
+    setAperto(false);
+    setFiltro("");
+    setScelti(new Set());
+  };
+
+  return (
+    <div className="collega-pop">
+      <input
+        type="search"
+        value={filtro}
+        onChange={(e) => setFiltro(e.target.value)}
+        placeholder="Cerca file per nome o commessa"
+        aria-label="Cerca file da collegare"
+        autoFocus
+      />
+      <div className="collega-list">
+        {visibili.slice(0, 200).map((file) => (
+          <label key={file.name}>
+            <input
+              type="checkbox"
+              checked={scelti.has(file.name)}
+              onChange={() =>
+                setScelti((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(file.name)) next.delete(file.name);
+                  else next.add(file.name);
+                  return next;
+                })
+              }
+            />
+            <span>
+              {file.name}
+              <span className="field-help">
+                {" "}
+                · {DOC_KIND_LABEL[file.kind]}
+                {file.ordini.length ? ` · già su ${file.ordini.length} offert${file.ordini.length === 1 ? "a" : "e"}` : ""}
+              </span>
+            </span>
+          </label>
+        ))}
+        {visibili.length === 0 && <span className="field-help">Nessun file trovato.</span>}
+        {visibili.length > 200 && (
+          <span className="field-help">Altri {visibili.length - 200} file: restringi la ricerca.</span>
+        )}
+      </div>
+      <div className="collega-actions">
+        <span className="field-help" style={{ marginRight: "auto" }}>
+          {scelti.size ? `${scelti.size} da collegare` : "Scegli uno o più file"}
+        </span>
+        <button type="button" onClick={chiudi} disabled={saving}>
+          Annulla
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={saving || scelti.size === 0}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              if (await onSave([...scelti])) chiudi();
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {saving ? "Collego…" : "Collega"}
         </button>
       </div>
     </div>

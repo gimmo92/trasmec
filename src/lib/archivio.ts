@@ -25,7 +25,8 @@ export interface Archivio {
   liste: ArchivioDistinta[];
   /** Spare part list, info spare parts e calcolo costo catene: non si legano a un'offerta. */
   generali: DocumentoFile[];
-  altri: DocumentoFile[];
+  /** Disegni e altri file: si collegano a un'offerta solo a mano. */
+  altri: ArchivioDistinta[];
 }
 
 const LISTE: DocumentoFile["kind"][] = ["lista-motori", "lista-sensori"];
@@ -112,6 +113,7 @@ export async function readArchivio(): Promise<Archivio> {
   const files = await listDocumentiClassificati();
   const ordini = files.filter((file) => file.kind === "ordine");
   const saved = await loadLinks();
+  const links = (name: string): SavedLink | undefined => saved[name];
   const collega = (file: DocumentoFile): ArchivioDistinta => {
     const link = ordiniPerDistinta(file, ordini, saved[file.name]);
     return { ...file, ordini: link.ordini, manual: link.manual };
@@ -121,7 +123,12 @@ export async function readArchivio(): Promise<Archivio> {
   const generali = files
     .filter(isGenerale)
     .sort((a, b) => FILE_GENERALI.indexOf(a.kind) - FILE_GENERALI.indexOf(b.kind) || a.name.localeCompare(b.name));
-  const altri = files.filter((file) => file.kind !== "ordine" && !isCollegabile(file) && !isGenerale(file));
+  const altri = files
+    .filter((file) => file.kind !== "ordine" && !isCollegabile(file) && !isGenerale(file))
+    .map((file): ArchivioDistinta => {
+      const saved = links(file.name);
+      return { ...file, ordini: alive(saved?.ordini ?? [], ordini), manual: Boolean(saved?.manual) };
+    });
   return { ordini, distinte, liste, generali, altri };
 }
 
@@ -133,15 +140,19 @@ export async function dimenticaFile(name: string): Promise<void> {
   await saveLinks(links);
 }
 
-/** Associa una distinta o una lista a uno o più ordini. La scelta resta anche se arrivano altri file. */
+/**
+ * Associa un file a uno o più ordini. La scelta resta anche se arrivano altri file.
+ * Distinte e liste devono restare su almeno un'offerta; disegni e altri file si possono anche scollegare.
+ */
 export async function associaDistinta(distintaName: string, orderNames: string[]): Promise<ArchivioDistinta> {
   const archivio = await readArchivio();
-  const distinta = [...archivio.distinte, ...archivio.liste].find((file) => file.name === distintaName);
+  const obbligatorio = [...archivio.distinte, ...archivio.liste].find((file) => file.name === distintaName);
+  const distinta = obbligatorio ?? archivio.altri.find((file) => file.name === distintaName);
   if (!distinta) throw new Error("File non trovato");
   const wanted = [...new Set(orderNames.map((name) => name.trim()).filter(Boolean))];
   const known = new Set(archivio.ordini.map((order) => order.name));
   if (wanted.some((name) => !known.has(name))) throw new Error("Offerta non trovata");
-  if (archivio.ordini.length > 0 && wanted.length === 0) {
+  if (obbligatorio && archivio.ordini.length > 0 && wanted.length === 0) {
     throw new Error("Ogni file va associato ad almeno un'offerta");
   }
   const links = await loadLinks();
