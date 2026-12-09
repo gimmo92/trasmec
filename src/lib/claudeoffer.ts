@@ -8,6 +8,7 @@ Ricevi una BOZZA OFFERTA già costruita da regole fisse (distinta, tabella indic
 
 COMPITO
 - Riscrivi il campo descriptionEN di ogni riga, in inglese commerciale conciso.
+- descriptionEN deve essere SEMPRE e solo in inglese: traduci ogni parola italiana (es. cuscinetto → bearing, anello di tenuta → seal ring, ralla → washer, settore → sector, portella → door). Se la riga contiene la stessa descrizione in inglese e in italiano, tieni solo l'inglese. Codici, sigle e misure restano come sono.
 - Se ci sono ISTRUZIONI AGGIUNTIVE DELL'OPERATORE, applicale: hanno la precedenza sulle regole di stile qui sotto.
   - Se un'istruzione dà la descrizione da usare per un pezzo (o un tipo di pezzo), usala.
   - Se un'istruzione dice che un pezzo (per codice, codice distinta, indice o descrizione) deve avere un codice diverso, restituisci "code" con il nuovo codice per quelle righe. Solo codici scritti nell'istruzione o ricavabili da essa senza inventare; se l'istruzione richiede dati che non hai, lascia il codice com'è.
@@ -27,6 +28,53 @@ OUTPUT
 JSON stretto:
 {"lines":[{"id":"string","descriptionEN":"string","code":"solo se cambia per istruzione"}]}
 Una voce per ogni id ricevuto. Ometti "code" se il codice non cambia.`;
+
+/** Righe per richiesta a Claude e richieste in parallelo. */
+const BLOCCO = 60;
+const PARALLELO = 8;
+
+/**
+ * Glossario minimo dei termini italiani più frequenti in distinta e listino: vale solo se Claude
+ * non ha rifinito la riga (API assente o blocco fallito), così la descrizione esce comunque in inglese.
+ */
+const GLOSSARIO: [RegExp, string][] = [
+  [/\bralla per cuscinetto assiale\b/gi, "Thrust bearing washer"],
+  [/\bspruzzatore antincendio\b/gi, "Fire sprinkler"],
+  [/\bcuscinetto radiale\b/gi, "Radial bearing"],
+  [/\bcuscinetto assiale\b/gi, "Thrust bearing"],
+  [/\bcuscinett[oi]\b/gi, "Bearing"],
+  [/\banello (di )?tenuta\b/gi, "Seal ring"],
+  [/\bralla\b/gi, "Washer"],
+  [/\bsettor[ei]\b/gi, "Sector"],
+  [/\bverniciat[oai]\b/gi, "painted"],
+  [/\bsupport[oi]\b/gi, "Support"],
+  [/\bcatena\b/gi, "Chain"],
+  [/\btappeto\b/gi, "Belt"],
+  [/\brull[oi]\b/gi, "Roller"],
+  [/\bmotore\b/gi, "Motor"],
+  [/\bsensore\b/gi, "Sensor"],
+  [/\bbulloneria\b/gi, "bolts"],
+  [/\bcompleti di\b/gi, "complete with"],
+];
+
+export function traduciTesto(text: string): string {
+  let out = text;
+  // «door PORTELL…»: la parola italiana ripete «door».
+  out = out.replace(/\b(door)\s+portell[ae]?\b/gi, "$1").replace(/\bportell[ae]?\b/gi, "Door");
+  // «Fire sprinkler X Spruzzatore antincendio X»: tieni la parte inglese.
+  out = out.replace(/\s+spruzzatore antincendio\b.*$/i, "");
+  for (const [re, en] of GLOSSARIO) out = out.replace(re, en);
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function traduciSenzaClaude(line: ProposalLine): void {
+  const text = line.descriptionEN || line.descriptionIT || "";
+  if (text) line.descriptionEN = traduciTesto(text);
+}
+
+function traduciTutteSenzaClaude(offer: Offer): void {
+  for (const m of offer.machines) for (const l of [...m.spares, ...m.motors, ...m.sensors]) traduciSenzaClaude(l);
+}
 
 function systemPrompt(): string {
   const extra = getIstruzioni().trim();
@@ -117,6 +165,7 @@ export async function refineOfferWithClaude(
   indices: SpareIndexRow[]
 ): Promise<Offer> {
   if (!isApiKeyConfigured()) {
+    traduciTutteSenzaClaude(offer);
     return {
       ...offer,
       meta: {
@@ -134,7 +183,7 @@ export async function refineOfferWithClaude(
     };
   }
 
-  const userPrompt = `Bozza offerta ricambi Trasmec da rifinire (descriptionEN; code solo se un'istruzione dell'operatore lo chiede).
+  const intestazione = `Bozza offerta ricambi Trasmec da rifinire (descriptionEN; code solo se un'istruzione dell'operatore lo chiede).
 
 Cliente: ${offer.header.customer || "—"}
 Progetto: ${offer.header.projectName || "—"}
@@ -151,31 +200,49 @@ ${JSON.stringify(
   })),
   null,
   2
-)}
+)}`;
 
-Righe (id da ripetere in output):
-${JSON.stringify(payload, null, 2)}`;
+  // Offerte grandi (centinaia di righe) in un'unica risposta uscivano troncate e il JSON non si leggeva:
+  // nessuna riga veniva rifinita né tradotta. A blocchi, un errore tocca solo il suo blocco.
+  const blocchi: LinePayload[][] = [];
+  for (let i = 0; i < payload.length; i += BLOCCO) blocchi.push(payload.slice(i, i + BLOCCO));
 
   try {
-    const text = await askClaude({
-      system: systemPrompt(),
-      prompt: userPrompt,
-      maxTokens: 8192,
-    });
-    const parsed = extractJson(text);
-    const byId = new Map((parsed.lines ?? []).map((l) => [String(l.id), l]));
+    const byId = new Map<string, { id: string; descriptionEN?: string; code?: string }>();
+    const errori: string[] = [];
+    let prossimo = 0;
+    const worker = async () => {
+      while (prossimo < blocchi.length) {
+        const blocco = blocchi[prossimo++];
+        try {
+          const text = await askClaude({
+            system: systemPrompt(),
+            prompt: `${intestazione}\n\nRighe (id da ripetere in output):\n${JSON.stringify(blocco, null, 2)}`,
+            maxTokens: 8192,
+          });
+          for (const l of extractJson(text).lines ?? []) byId.set(String(l.id), l);
+        } catch (err) {
+          errori.push(err instanceof Error ? err.message : String(err));
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLELO, blocchi.length) }, worker));
+    if (errori.length === blocchi.length) throw new Error(errori[0]);
+
     const hasRules = getIstruzioni().trim().length > 0;
     let updated = 0;
     const codesChanged: string[] = [];
     for (let i = 0; i < apply.length; i++) {
-      const out = byId.get(String(i + 1));
-      if (!out) continue;
       const line = apply[i].line;
-      const desc = (out.descriptionEN ?? "").trim();
+      const out = byId.get(String(i + 1));
+      const desc = (out?.descriptionEN ?? "").trim();
       if (desc) {
         line.descriptionEN = desc;
         updated += 1;
+      } else {
+        traduciSenzaClaude(line);
       }
+      if (!out) continue;
       // Codice diverso solo su istruzione dell'operatore: il vecchio resta come codice distinta.
       const code = (out.code ?? "").trim();
       if (hasRules && code && code.toUpperCase() !== line.code.toUpperCase()) {
@@ -185,6 +252,13 @@ ${JSON.stringify(payload, null, 2)}`;
         line.mapped = true;
       }
     }
+    const avvisi = [
+      ...((offer.meta?.warnings as string[] | undefined) ?? []),
+      ...(codesChanged.length ? [`Codici cambiati dalle istruzioni personalizzate: ${codesChanged.join(", ")}.`] : []),
+      ...(errori.length
+        ? [`Rifinitura Claude non riuscita su ${errori.length} blocchi di righe su ${blocchi.length}: quelle descrizioni sono tradotte solo con il glossario base.`]
+        : []),
+    ];
     return {
       ...offer,
       meta: {
@@ -196,15 +270,11 @@ ${JSON.stringify(payload, null, 2)}`;
           linesUpdated: updated,
           codesChanged: codesChanged.length ? codesChanged : undefined,
         },
-        warnings: codesChanged.length
-          ? [
-              ...((offer.meta?.warnings as string[] | undefined) ?? []),
-              `Codici cambiati dalle istruzioni personalizzate: ${codesChanged.join(", ")}.`,
-            ]
-          : offer.meta?.warnings,
+        warnings: avvisi.length ? avvisi : offer.meta?.warnings,
       },
     };
   } catch (err) {
+    traduciTutteSenzaClaude(offer);
     return {
       ...offer,
       meta: {

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { buildSparePartsOffer } from "@/lib/offer";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+// Offerte grandi: la rifinitura Claude va a blocchi in parallelo e può superare i 2 minuti.
+export const maxDuration = 300;
 
 /**
  * POST /api/generate
