@@ -1764,7 +1764,6 @@ button.link {
 }
 .offerte-table tbody tr.on {
   background: var(--panel-2);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 .offerte-table .num {
   text-align: right;
@@ -1948,11 +1947,10 @@ button.link {
 .offerte-table tr.offerte-detail,
 .offerte-table tr.offerte-detail:hover {
   cursor: default;
-  background: var(--panel);
+  background: var(--panel-2);
 }
 .offerte-table tr.offerte-detail > td {
-  padding: 10px 12px 14px 26px;
-  box-shadow: inset 3px 0 0 var(--accent);
+  padding: 4px 12px 14px 34px;
 }
 .offerte-table tr.on > td {
   border-bottom-color: transparent;
