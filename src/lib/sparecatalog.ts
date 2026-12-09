@@ -58,6 +58,8 @@ export function snlSnhVariants(s: string): string[] {
   const out = new Set([u]);
   if (u.includes("SNL")) out.add(u.replace(/SNL/g, "SNH"));
   if (u.includes("SNH")) out.add(u.replace(/SNH/g, "SNL"));
+  // Flangiati: in distinta FNL522B, nel listino FNH 522.
+  if (u.includes("FNL")) out.add(u.replace(/FNL/g, "FNH"));
   return [...out];
 }
 
@@ -386,6 +388,13 @@ async function buildCatalog(filePath: string): Promise<SpareCatalog> {
           if (sell) {
             addBearings(catalog.bearingsBySellable, sell, bearings);
             const info = { code: sell, description: name };
+            // In fondo alla riga il codice disegno del supporto (SC0004): è quello che c'è in distinta.
+            for (let c = 1; c <= maxCol; c++) {
+              const bom = cellStr(row.getCell(c).value).trim().toUpperCase();
+              if (!/^SC\d{4}$/.test(bom)) continue;
+              if (!catalog.assemblyByBom.has(bom)) catalog.assemblyByBom.set(bom, info);
+              if (bearings.length) addBearings(catalog.bearingsByBom, bom, bearings);
+            }
             const nameKey = normKey(name || sell);
             catalog.assemblyByKey.set(nameKey, info);
             const modelKey = normKey((name || "").replace(/\+.*$/, ""));

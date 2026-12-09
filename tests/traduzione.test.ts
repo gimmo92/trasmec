@@ -14,3 +14,10 @@ describe("traduciTesto (glossario senza Claude)", () => {
     ).toBe("Fire sprinkler Minimax MXD-SDT-ELM-K40");
   });
 });
+
+import { snlSnhVariants } from "@/lib/sparecatalog";
+describe("snlSnhVariants", () => {
+  it("i flangiati FNL della distinta cercano FNH nel listino", () => {
+    expect(snlSnhVariants("FNL522B")).toContain("FNH522B");
+  });
+});

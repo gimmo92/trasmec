@@ -190,8 +190,10 @@ function matchIndex(
     const tokens = indexTokens(row.indice);
     for (const token of tokens) {
       const onCode = pn.length > 0 && pn === token.toUpperCase();
+      // Indice-sigla (es. RN): vale per i codici RN0010, RN0006… anche se la descrizione non lo nomina.
+      const onPrefix = !onCode && /^[A-Z]{2,4}$/i.test(token) && new RegExp(`^${token}\\d`, "i").test(pn);
       const inDesc = tokenInDescription(desc, token);
-      if (!onCode && !inDesc) continue;
+      if (!onCode && !onPrefix && !inDesc) continue;
       if (!onCode && isUcfAccessoryMention(desc, token)) continue;
       if (
         /chain\s*coupling|giunto/i.test(desc) &&
@@ -199,7 +201,7 @@ function matchIndex(
       ) {
         continue;
       }
-      const specificity = (onCode ? 10000 : 0) + token.length * 100 - tokens.length;
+      const specificity = (onCode ? 10000 : onPrefix ? 5000 : 0) + token.length * 100 - tokens.length;
       if (!best || specificity > best.specificity) {
         best = {
           row,
