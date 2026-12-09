@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import RecuperaNas from "@/components/RecuperaNas";
+import { nomeDaEmail, ricordaCliente, useClientiNoti } from "@/components/clientiNoti";
 
 interface RigaRichiesta {
   id: string;
@@ -154,6 +155,20 @@ export default function OfferteV2() {
   const [commessa, setCommessa] = useState("");
   const [codiceCliente, setCodiceCliente] = useState("");
   const [redattore, setRedattore] = useState("");
+  const redattoreToccato = useRef(false);
+  const { clienti, carica: caricaClienti } = useClientiNoti();
+  const nomeClienteScelto = clienti.find((c) => c.codice === codiceCliente.trim())?.nome ?? "";
+
+  // "Emesso da" parte dall'utente collegato; resta modificabile.
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((data) => {
+        const email = typeof data?.email === "string" ? data.email : "";
+        if (email && !redattoreToccato.current) setRedattore((cur) => cur || nomeDaEmail(email));
+      })
+      .catch(() => {});
+  }, []);
   const [righe, setRighe] = useState<RigaRichiesta[]>(() => [nuovaRiga()]);
   const [mail, setMail] = useState<MailCaricata | null>(null);
   const [mailError, setMailError] = useState<string | null>(null);
@@ -286,6 +301,7 @@ export default function OfferteV2() {
       const data = await leggiRisposta(res);
       if (!res.ok) throw new Error(data.error || "Errore di generazione");
       setOffer(data.offer);
+      ricordaCliente(codiceCliente, data.offer?.clienteNome ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -317,11 +333,10 @@ export default function OfferteV2() {
   return (
     <div className="v2-page">
       <div className="v2-head">
-        <h2>Offerta richiesta cliente</h2>
+        <h2>Richiesta cliente</h2>
         <p className="indici-hint">
-          Parte da una richiesta del cliente. Carica la mail oppure inserisci
-          commessa, descrizione o codice e quantità: la generazione cerca il
-          pezzo nei file sorgente e compila l&apos;offerta ricambi.
+          Offerta ricambi da una richiesta del cliente: carica la mail o scrivi i pezzi richiesti,
+          poi genera. I pezzi vengono cercati nelle distinte e nei disegni della commessa.
         </p>
       </div>
 
@@ -331,8 +346,10 @@ export default function OfferteV2() {
           e.preventDefault();
         }}
       >
+        <section className="v2-section" aria-labelledby="v2-sez-richiesta">
+          <h3 id="v2-sez-richiesta">1. Richiesta</h3>
         <div className="v2-mail">
-          <span className="v2-mail-label">Mail di richiesta</span>
+          <span className="v2-mail-label">Mail del cliente (.eml o .msg)</span>
           <input
             ref={fileRef}
             type="file"
@@ -364,9 +381,73 @@ export default function OfferteV2() {
           {mailError ? <div className="warn small">{mailError}</div> : null}
         </div>
 
-        <div className="v2-mail">
-          <span className="v2-mail-label">File sorgente</span>
+        <div className="v2-field">
+          <label htmlFor="v2-commessa">Numero di commessa</label>
           <input
+            id="v2-commessa"
+            value={commessa}
+            onChange={(e) => setCommessa(e.target.value)}
+            placeholder="Es. BE0806C"
+            aria-describedby="v2-commessa-help"
+            autoComplete="off"
+          />
+          <span className="field-help" id="v2-commessa-help">
+            Serve a trovare distinta e disegni della macchina.
+          </span>
+        </div>
+
+        <div className="v2-lines">
+          <div className="v2-lines-head">
+            <span>Descrizione o codice componente</span>
+            <span>Quantità</span>
+            <span />
+          </div>
+          {righe.map((riga, index) => (
+            <div className="v2-row" key={riga.id}>
+              <input
+                aria-label={`Descrizione o codice componente, riga ${index + 1}`}
+                value={riga.componente}
+                onChange={(e) => aggiorna(riga.id, { componente: e.target.value })}
+                placeholder="Descrizione oppure codice"
+                autoComplete="off"
+              />
+              <input
+                aria-label={`Quantità, riga ${index + 1}`}
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                value={riga.quantita}
+                onChange={(e) => aggiorna(riga.id, { quantita: e.target.value })}
+              />
+              <button
+                type="button"
+                className="danger"
+                title="Elimina riga"
+                aria-label={`Elimina riga ${index + 1}`}
+                onClick={() => rimuovi(riga.id)}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+
+          <div className="v2-actions">
+            <button type="button" onClick={aggiungi}>
+              Aggiungi componente
+            </button>
+          </div>
+        </section>
+
+        <section className="v2-section" aria-labelledby="v2-sez-sorgenti">
+          <h3 id="v2-sez-sorgenti">2. File sorgente</h3>
+          <p className="field-help" style={{ margin: 0 }}>
+            Facoltativi: distinta Excel e disegni del pezzo. Se li aggiungi, l&apos;offerta usa questi file
+            invece di cercarli per commessa.
+          </p>
+        <div className="v2-mail">
+                    <input
             ref={sorgentiRef}
             type="file"
             multiple
@@ -416,87 +497,54 @@ export default function OfferteV2() {
               setSorgentiNas((prev) => [...prev, ...nomi.filter((n) => !prev.includes(n))])
             }
           />
-          <span className="v2-mail-meta">
-            Distinta Excel e disegni del pezzo. Se li carichi, l&apos;offerta usa questi file invece
-            di cercarli per ticket o commessa.
-          </span>
           {sorgentiError ? <div className="warn small">{sorgentiError}</div> : null}
         </div>
 
-        <div className="v2-field">
-          <label htmlFor="v2-cliente">Codice cliente</label>
-          <input
-            id="v2-cliente"
-            value={codiceCliente}
-            onChange={(e) => setCodiceCliente(e.target.value)}
-            placeholder="Codice YPRI, es. 000438 — per sconto e coefficienti del cliente"
-            autoComplete="off"
-          />
-        </div>
+        </section>
 
-        <div className="v2-field">
-          <label htmlFor="v2-redattore">Emesso da</label>
-          <input
-            id="v2-redattore"
-            value={redattore}
-            onChange={(e) => setRedattore(e.target.value)}
-            placeholder="Nome di chi firma l'offerta"
-            autoComplete="name"
-          />
-        </div>
-
-        <div className="v2-field">
-          <label htmlFor="v2-commessa">Numero di commessa</label>
-          <input
-            id="v2-commessa"
-            value={commessa}
-            onChange={(e) => setCommessa(e.target.value)}
-            placeholder="Es. BE0806C"
-            autoComplete="off"
-          />
-        </div>
-
-        <div className="v2-lines">
-          <div className="v2-lines-head">
-            <span>Descrizione o codice componente</span>
-            <span>Quantità</span>
-            <span />
-          </div>
-          {righe.map((riga, index) => (
-            <div className="v2-row" key={riga.id}>
+        <section className="v2-section" aria-labelledby="v2-sez-dati">
+          <h3 id="v2-sez-dati">3. Dati offerta</h3>
+          <div className="v2-fields-row">
+            <div className="v2-field">
+              <label htmlFor="v2-cliente">Codice cliente</label>
               <input
-                aria-label={`Descrizione o codice componente, riga ${index + 1}`}
-                value={riga.componente}
-                onChange={(e) => aggiorna(riga.id, { componente: e.target.value })}
-                placeholder="Descrizione oppure codice"
+                id="v2-cliente"
+                list="v2-clienti-noti"
+                value={codiceCliente}
+                onChange={(e) => setCodiceCliente(e.target.value)}
+                onFocus={() => void caricaClienti()}
+                placeholder="Es. 000438"
                 autoComplete="off"
+                aria-describedby="v2-cliente-help"
               />
-              <input
-                aria-label={`Quantità, riga ${index + 1}`}
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                value={riga.quantita}
-                onChange={(e) => aggiorna(riga.id, { quantita: e.target.value })}
-              />
-              <button
-                type="button"
-                className="danger"
-                title="Elimina riga"
-                aria-label={`Elimina riga ${index + 1}`}
-                onClick={() => rimuovi(riga.id)}
-              >
-                ×
-              </button>
+              <datalist id="v2-clienti-noti">
+                {clienti.map((c) => (
+                  <option key={c.codice} value={c.codice} label={c.nome ? `${c.codice} — ${c.nome}` : c.codice} />
+                ))}
+              </datalist>
+              <span className="field-help" id="v2-cliente-help">
+                {nomeClienteScelto
+                  ? nomeClienteScelto
+                  : "Codice YPRI: applica sconti e coefficienti del cliente."}
+              </span>
             </div>
-          ))}
-        </div>
+            <div className="v2-field">
+              <label htmlFor="v2-redattore">Emesso da</label>
+              <input
+                id="v2-redattore"
+                value={redattore}
+                onChange={(e) => {
+                  redattoreToccato.current = true;
+                  setRedattore(e.target.value);
+                }}
+                placeholder="Chi firma l'offerta"
+                autoComplete="name"
+              />
+            </div>
+          </div>
+        </section>
 
         <div className="v2-actions">
-          <button type="button" onClick={aggiungi}>
-            Aggiungi componente
-          </button>
           <button
             type="button"
             className="primary"

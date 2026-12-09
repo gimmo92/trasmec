@@ -193,8 +193,8 @@ export default function IndiciRicambi() {
         <div>
           <h2>Regole</h2>
           <p className="indici-hint">
-            Mapping indice → descrizione in offerta. Le modifiche si salvano
-            automaticamente.
+            Per ogni sigla di ricambio, la descrizione che compare in offerta. Le modifiche si
+            salvano da sole.
           </p>
         </div>
         <div className="actions">

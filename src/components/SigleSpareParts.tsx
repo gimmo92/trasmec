@@ -96,9 +96,8 @@ export default function SigleSpareParts() {
         <div>
           <h2>Indici</h2>
           <p className="indici-hint">
-            Filtro 1: in distinta restano solo i part number che iniziano con
-            una di queste sigle. Le modifiche si salvano automaticamente e
-            valgono alla prossima generazione.
+            Dalla distinta entrano in offerta solo i codici che iniziano con una di queste
+            sigle. Le modifiche si salvano da sole e valgono dalla prossima offerta generata.
           </p>
         </div>
         <div className="actions">

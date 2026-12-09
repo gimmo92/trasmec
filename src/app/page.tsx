@@ -36,7 +36,7 @@ export default function Home() {
             className={tab === "offerte" ? "tab on" : "tab"}
             onClick={() => setTab("offerte")}
           >
-            Offerta lista impianto
+            Offerta impianto
           </button>
           <button
             role="tab"
@@ -44,7 +44,7 @@ export default function Home() {
             className={tab === "offerte-v2" ? "tab on" : "tab"}
             onClick={() => setTab("offerte-v2")}
           >
-            Offerta richiesta cliente
+            Richiesta cliente
           </button>
           <button
             role="tab"
@@ -68,7 +68,7 @@ export default function Home() {
             className={tab === "istruzioni" ? "tab on" : "tab"}
             onClick={() => setTab("istruzioni")}
           >
-            Personalizza istruzioni
+            Istruzioni
           </button>
         </div>
         <AccountBar />

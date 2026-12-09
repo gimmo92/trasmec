@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 interface NasFile {
   sorgente: string;
@@ -47,6 +47,7 @@ export default function RecuperaNas({
   onImportati: (nomi: string[]) => Promise<void> | void;
   titolo?: string;
 }) {
+  const campoId = useId();
   const iniziali = codiciIniziali.join(", ");
   const [testo, setTesto] = useState(iniziali);
   const [busy, setBusy] = useState(false);
@@ -105,18 +106,24 @@ export default function RecuperaNas({
 
   return (
     <div className="nas-box">
+      <label className="field-label" htmlFor={campoId}>
+        Codici da cercare sul NAS
+      </label>
       <div className="nas-row">
         <input
+          id={campoId}
           type="text"
           value={testo}
           onChange={(e) => setTesto(e.target.value)}
-          placeholder="Codici: disegni (R001324), commesse (BF1510C), ordini (IT00126COC00104)"
-          aria-label="Codici da cercare sul NAS"
+          placeholder="Es. R001324, BF1510C, IT00126COC00104"
         />
-        <button type="button" disabled={busy || !codici.length} onClick={() => void recupera(codici)}>
-          {busy ? "Cerco sul NAS…" : titolo}
-        </button>
+        <span title={codici.length ? undefined : "Scrivi almeno un codice da cercare"}>
+          <button type="button" disabled={busy || !codici.length} onClick={() => void recupera(codici)}>
+            {busy ? "Cerco sul NAS…" : titolo}
+          </button>
+        </span>
       </div>
+      <span className="field-help">Disegni, commesse o numeri d&apos;ordine, separati da virgola.</span>
       {errore && <div className="warn small">{errore}</div>}
       {esiti.length > 0 && (
         <ul className="nas-esiti">

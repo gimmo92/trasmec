@@ -83,8 +83,8 @@ export default function IstruzioniPersonalizzate() {
         <div>
           <h2>Personalizza istruzioni</h2>
           <p className="indici-hint">
-            Indicazioni extra per l&apos;Offerta lista impianto (non valgono per
-            l&apos;Offerta richiesta cliente). Si salvano da sole (o con Salva) e
+            Indicazioni extra per l&apos;Offerta impianto (non valgono per la
+            Richiesta cliente). Si salvano da sole (o con Salva) e
             valgono alla prossima generazione. Se scrivi di mettere fac simile in
             cima, compare in anteprima e in export. Le altre indicazioni le
             applica Claude a codici e descrizioni dei pezzi (es. «per il

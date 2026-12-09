@@ -230,6 +230,7 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
   const [customerCode, setCustomerCode] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loadingDocs, setLoadingDocs] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -277,7 +278,9 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
     reloadDocs()
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoadingDocs(false));
-    reloadHistory().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    reloadHistory()
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setLoadingHistory(false));
   }, [active, reloadDocs, reloadHistory]);
 
   const ordini = useMemo(() => docs.filter((d) => d.kind === "ordine"), [docs]);
@@ -497,22 +500,26 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="status">
-          <span className={`dot ${health?.apiKeyConfigured ? "ok" : "bad"}`}></span>
-          {health?.apiKeyConfigured
-            ? `Claude pronto (${health.model})`
-            : "API key Claude mancante (.env.local)"}
-        </div>
+        {health && !health.apiKeyConfigured && (
+          <div className="status">
+            <span className="dot bad"></span>
+            Claude non configurato: le descrizioni non verranno rifinite.
+          </div>
+        )}
 
-        <div className="hint">
-          Seleziona un&apos;offerta: leggo gli item dopo AFTER SALES e analizzo le distinte
-          con quei codici. Con le spunte limiti l&apos;analisi alle distinte scelte.
-        </div>
+        <ol className="passi">
+          <li>Scegli l&apos;offerta del cliente.</li>
+          <li>
+            Controlla le distinte collegate. Se ne spunti alcune, l&apos;offerta usa solo quelle.
+          </li>
+          <li>Premi «Genera offerta»: prendo i ricambi elencati nell&apos;offerta e li completo con le distinte.</li>
+          <li>Controlla l&apos;anteprima, poi salva, stampa o esporta in Excel.</li>
+        </ol>
         <div className="doc-list">
           {loadingDocs && <div className="status">Caricamento…</div>}
 
-          <div className="section-title">Storico ({history.length})</div>
-          {history.length === 0 && !loadingDocs && (
+          <div className="section-title">Storico ({loadingHistory ? "…" : history.length})</div>
+          {history.length === 0 && !loadingHistory && (
             <div className="hint">Nessuna offerta salvata. Una generazione resta qui.</div>
           )}
           {history.map((item) => (
@@ -542,9 +549,9 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
             </div>
           ))}
 
-          <div className="section-title">Offerte ({ordini.length})</div>
+          <div className="section-title">Offerte ({loadingDocs ? "…" : ordini.length})</div>
           {ordini.length === 0 && !loadingDocs && (
-            <div className="hint">Nessuna offerta riconosciuta.</div>
+            <div className="hint">Nessuna offerta in archivio. Caricala dalla scheda Archivio.</div>
           )}
           {ordini.map((d) => (
             <div
@@ -563,7 +570,7 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
             </div>
           ))}
 
-          <div className="section-title">Distinte base ({distinte.length})</div>
+          <div className="section-title">Distinte base{orderPath && !loadingDocs ? ` (${distinte.length})` : ""}</div>
           {!orderPath && !loadingDocs && (
             <div className="hint">Seleziona un&apos;offerta per vedere le distinte.</div>
           )}
@@ -682,13 +689,12 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
       <main className="main">
         <div className="toolbar">
           <div>
-            <h2>Offerta lista impianto</h2>
+            <h2>Offerta impianto</h2>
             <p className="indici-hint">
-              Ricambi della lista impianto, quando viene acquistato un nuovo
-              impianto.
+              Offerta ricambi per un impianto nuovo, dalla lista dell&apos;offerta e dalle sue distinte.
             </p>
           </div>
-          <div className="actions">
+          <div className="actions" title={offer ? undefined : "Genera prima l'offerta"}>
             <button onClick={() => void saveCurrent()} disabled={!offer || saving}>
               {saving ? "Salvataggio…" : savedFlash ? "Salvata" : "Salva"}
             </button>
@@ -711,11 +717,8 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
           if (claude.used) {
             return (
               <div className="hint" style={{ padding: "0 0 12px" }}>
-                Descrizioni rifinite da Claude ({claude.model}
-                {typeof claude.linesUpdated === "number"
-                  ? `, ${claude.linesUpdated} righe`
-                  : ""}
-                ).
+                Descrizioni rifinite da Claude
+                {typeof claude.linesUpdated === "number" ? ` (${claude.linesUpdated} righe)` : ""}.
               </div>
             );
           }
@@ -724,9 +727,7 @@ export default function GestioneOfferte({ active = true }: { active?: boolean })
 
         {!offer && !error && (
           <div className="empty">
-            Seleziona un&apos;offerta, poi premi <strong>Genera offerta</strong>:
-            leggo quel documento, prendo gli item dopo <em>AFTER SALES</em> e
-            uso le distinte associate.
+            Nessuna offerta generata: segui i passi a sinistra.
           </div>
         )}
 
