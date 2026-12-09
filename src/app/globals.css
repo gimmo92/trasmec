@@ -1940,3 +1940,20 @@ button.link {
   font-variant-numeric: tabular-nums;
   margin-right: 4px;
 }
+.offerte-table .chevron {
+  display: inline-block;
+  width: 14px;
+  color: var(--muted);
+}
+.offerte-table tr.offerte-detail,
+.offerte-table tr.offerte-detail:hover {
+  cursor: default;
+  background: var(--panel);
+}
+.offerte-table tr.offerte-detail > td {
+  padding: 10px 12px 14px 26px;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.offerte-table tr.on > td {
+  border-bottom-color: transparent;
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import CaricaDocumenti from "@/components/CaricaDocumenti";
 import MenuAltro from "@/components/MenuAltro";
 import RecuperaNas from "@/components/RecuperaNas";
@@ -132,7 +132,6 @@ export default function Archivio() {
       ordini.filter((order) => cerca(query, order.name, order.code, ...(order.codes ?? []))),
     [ordini, query]
   );
-  const ordineScelto = ordini.find((order) => order.name === selezionata) ?? null;
   const loose = useMemo(() => distinte.filter((file) => file.ordini.length === 0), [distinte]);
 
   async function salvaCollegamenti(file: ArchivioDistinta, next: string[]): Promise<boolean> {
@@ -258,14 +257,18 @@ export default function Archivio() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ordiniVisibili.map((order) => (
+                  {ordiniVisibili.map((order) => {
+                    const aperta = selezionata === order.name;
+                    const collegati = distinte.filter((file) => file.ordini.includes(order.name));
+                    return (
+                    <Fragment key={order.name}>
                     <tr
-                      key={order.name}
-                      className={selezionata === order.name ? "on" : undefined}
+                      className={aperta ? "on" : undefined}
                       onClick={() => setSelezionata((cur) => (cur === order.name ? "" : order.name))}
-                      aria-selected={selezionata === order.name}
+                      aria-expanded={aperta}
                     >
                       <td className="file">
+                        <span className="chevron" aria-hidden="true">{aperta ? "▾" : "▸"}</span>
                         {order.name}
                         {orderCodesLabel(order) ? <div className="field-help">{orderCodesLabel(order)}</div> : null}
                       </td>
@@ -278,7 +281,24 @@ export default function Archivio() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    {aperta && (
+                      <tr className="offerte-detail">
+                        <td colSpan={4}>
+                          <p className="hint">
+                            {formatCaricato(order.modified)} · {formatSize(order.sizeBytes)}
+                          </p>
+                          <RecuperaNas key={order.name} codiciIniziali={codiciNas(order)} onImportati={reloadSafe} />
+                          {collegati.length === 0 ? (
+                            <p className="hint">Nessun file collegato a questa offerta.</p>
+                          ) : (
+                            collegati.map((file) => card(file, `${order.name}:${file.name}`))
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
+                    );
+                  })}
                   {ordiniVisibili.length === 0 && (
                     <tr>
                       <td colSpan={4} className="field-help">
@@ -291,37 +311,10 @@ export default function Archivio() {
             </>
           )}
 
-          {ordineScelto ? (
-            <section className="order-group">
-              <div className="order-title">
-                <h3>{ordineScelto.name}</h3>
-                <button type="button" className="link" onClick={() => setSelezionata("")}>
-                  Chiudi
-                </button>
-              </div>
-              <p className="hint">
-                {formatCaricato(ordineScelto.modified)} · {formatSize(ordineScelto.sizeBytes)}
-                {orderCodesLabel(ordineScelto) ? ` · ${orderCodesLabel(ordineScelto)}` : ""}
-              </p>
-              <RecuperaNas
-                key={ordineScelto.name}
-                codiciIniziali={codiciNas(ordineScelto)}
-                onImportati={reloadSafe}
-              />
-              {distinte.filter((file) => file.ordini.includes(ordineScelto.name)).length === 0 && (
-                <p className="hint">Nessun file collegato a questa offerta.</p>
-              )}
-              {distinte
-                .filter((file) => file.ordini.includes(ordineScelto.name))
-                .map((file) => card(file, `${ordineScelto.name}:${file.name}`))}
-            </section>
-          ) : (
-            ordini.length > 0 && (
-              <p className="hint">
-                Clicca un&apos;offerta nella tabella per vedere i file collegati e recuperare dal NAS quelli
-                mancanti.
-              </p>
-            )
+          {ordini.length > 0 && !selezionata && (
+            <p className="hint">
+              Clicca un&apos;offerta per aprire sotto i file collegati e recuperare dal NAS quelli mancanti.
+            </p>
           )}
 
           {loose.length > 0 && (
