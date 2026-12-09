@@ -17,6 +17,8 @@ export const runtime = "nodejs";
 const TEMPLATE = path.join(process.cwd(), "templates", "offerta.xlsx");
 
 const SENSOR_YELLOW = "FFFFFF00";
+/** Azzurrino della riga titolo macchina. */
+const TITLE_BLUE = "FFDDEBF7";
 /** Ultima colonna del margine verde, a destra di WEAR PART. */
 const LIFETIME_COL = 29;
 const LIFETIME_HEADER = "WEAR PARTS ESTIMATED LIFETIME (HRS)";
@@ -217,6 +219,7 @@ async function buildOfferWorkbook(offer: Offer): Promise<ExcelJS.Buffer> {
     title.value = machineTitle(m);
     title.font = { ...(title.font ?? {}), bold: true };
     title.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+    paintBlock(row, 6, 25, TITLE_BLUE);
     row.getCell(17).numFmt = "General";
     row.getCell(19).numFmt = "General";
     r++;

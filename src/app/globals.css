@@ -732,8 +732,9 @@ button.danger:hover:not(:disabled) {
   overflow-x: auto;
 }
 .machine-head {
-  background: #1f4e78;
-  color: #fff;
+  /* Azzurrino come la riga titolo dell'Excel. */
+  background: #ddebf7;
+  color: #1b2a3a;
   padding: 8px 12px;
   display: flex;
   align-items: center;
@@ -1935,7 +1936,7 @@ button.link {
   background: var(--panel-2);
 }
 .machine-head .mnum {
-  color: var(--muted);
+  color: #5a6b7d;
   font-variant-numeric: tabular-nums;
   margin-right: 4px;
 }
