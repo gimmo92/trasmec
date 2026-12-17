@@ -6,6 +6,7 @@ import {
   terminiPerSimili,
   terminiRicerca,
   unisciRisultati,
+  calcolaMatch,
   type OffertaSimile,
 } from "@/lib/offertesimili";
 import { cercaOfferteSimili, NasErrore, offerteSimili, scaricaOfferta } from "@/lib/nas";
@@ -56,13 +57,45 @@ describe("terminiPerSimili", () => {
 
 describe("unisciRisultati", () => {
   const o = (id: string): OffertaSimile => ({
-    id: `${id}.pdf`, nome: `${id}.pdf`, numero: id, revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, estratto: "",
+    id: `${id}.pdf`, nome: `${id}.pdf`, numero: id, revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, estratto: "", trovati: [],
   });
   it("prima la stessa commessa, senza doppioni", () => {
     const r = unisciRisultati([o("A")], [o("B"), o("A"), o("C")], 10);
     expect(r.map((x) => x.numero)).toEqual(["A", "B", "C"]);
     expect(r[0].stessaCommessa).toBe(true);
     expect(r[1].stessaCommessa).toBeUndefined();
+  });
+});
+
+describe("calcolaMatch e conPunteggio", () => {
+  const termini = ["BF0779", "BF0779C", "C008156", "drive", "sprocket", "chain"];
+
+  it("commessa metà, pezzi l'altra metà; i codici pesano il doppio", () => {
+    // pezzi: C008156 (2) + drive, sprocket, chain (1+1+1) = 5; trovati sprocket+chain = 2/5
+    const m = calcolaMatch(termini, ["BF0779C", "sprocket", "chain"]);
+    expect(m.percentuale).toBe(70);
+    expect(m.commesse).toEqual(["BF0779C"]);
+    expect(m.parole).toEqual(["sprocket", "chain"]);
+    expect(calcolaMatch(termini, termini).percentuale).toBe(100);
+    expect(calcolaMatch(termini, ["C008156"]).percentuale).toBe(20);
+  });
+
+  it("senza commessa nella ricerca contano solo i pezzi", () => {
+    expect(calcolaMatch(["screw", "shaft", "C008516"], ["screw", "shaft"]).percentuale).toBe(50);
+  });
+
+  it("senza trovati dal gateway li ricava dall'estratto, e ordina per percentuale", async () => {
+    const { conPunteggio } = await import("@/lib/offertesimili");
+    const base = { revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, trovati: [] as string[] };
+    const r = conPunteggio(["screw", "shaft", "bearing"], [
+      { ...base, id: "A.pdf", nome: "A.pdf", numero: "A", estratto: "BEARING UCF 212" },
+      { ...base, id: "B.pdf", nome: "B.pdf", numero: "B", estratto: "SCREW SHAFT Ø950 WITH LEFT SPIRALS" },
+    ]);
+    expect(r.map((x) => [x.numero, x.percentuale])).toEqual([
+      ["B", 67],
+      ["A", 33],
+    ]);
+    expect(r[0].trovati).toEqual(["screw", "shaft"]);
   });
 });
 

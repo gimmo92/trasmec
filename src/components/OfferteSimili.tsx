@@ -14,6 +14,8 @@ interface OffertaSimile {
   punteggio: number;
   estratto: string;
   stessaCommessa?: boolean;
+  percentuale?: number;
+  perche?: { commesse: string[]; codici: string[]; parole: string[] };
 }
 
 /** Cosa cercare: termini già pronti (offerta generata) oppure la richiesta del cliente. */
@@ -30,6 +32,22 @@ export interface RichiestaSimili {
 
 function urlOfferta(o: OffertaSimile): string {
   return `/api/nas/offerta?id=${encodeURIComponent(o.id)}`;
+}
+
+/** "Stessa commessa BF0779C · codici C008156 · pezzi: sprocket, chain" */
+function motivo(o: OffertaSimile): string {
+  const p = o.perche;
+  if (!p) return "";
+  const parti = [
+    p.commesse.length ? `stessa commessa ${p.commesse.join(", ")}` : "",
+    p.codici.length ? `codici ${p.codici.join(", ")}` : "",
+    p.parole.length ? `pezzi: ${p.parole.join(", ")}` : "",
+  ].filter(Boolean);
+  return parti.length ? `Combacia per ${parti.join(" · ")}` : "Nessuna parola della richiesta ritrovata nel testo";
+}
+
+function classePercentuale(p: number): string {
+  return p >= 70 ? "alta" : p >= 40 ? "media" : "bassa";
 }
 
 function dettagli(o: OffertaSimile): string {
@@ -141,9 +159,13 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
                     {r.numero}
                     {r.revisione ? ` ${r.revisione}` : ""}
                   </strong>
+                  {typeof r.percentuale === "number" && (
+                    <span className={`simili-perc ${classePercentuale(r.percentuale)}`}>{r.percentuale}%</span>
+                  )}
                   {r.stessaCommessa && <span className="simili-badge">stessa commessa</span>}
                   <span className="nas-msg">{dettagli(r)}</span>
                 </span>
+                {r.perche && <span className="simili-motivo">{motivo(r)}</span>}
                 {r.estratto && <span className="simili-estratto">{r.estratto}</span>}
               </button>
             </li>
@@ -209,7 +231,11 @@ function VisoreOfferte({
               {o.numero}
               {o.revisione ? ` ${o.revisione}` : ""}
             </strong>
+            {typeof o.percentuale === "number" && (
+              <span className={`simili-perc ${classePercentuale(o.percentuale)}`}>{o.percentuale}%</span>
+            )}
             <span className="nas-msg">{dettagli(o)}</span>
+            {o.perche && <span className="simili-motivo visore-motivo">{motivo(o)}</span>}
           </div>
           <span className="visore-conta" aria-live="polite">
             {indice + 1} / {offerte.length}

@@ -138,6 +138,12 @@ export interface OffertaSimile {
   estratto: string;
   /** Offerta fatta per la stessa commessa/matricola della richiesta. */
   stessaCommessa?: boolean;
+  /** Termini della ricerca presenti nell'offerta (dal gateway, o ricavati dall'estratto). */
+  trovati: string[];
+  /** Quanto dell'oggetto della richiesta si ritrova nell'offerta, 0–100. */
+  percentuale?: number;
+  /** Perché combacia: cosa della richiesta c'è nell'offerta, diviso per tipo. */
+  perche?: { commesse: string[]; codici: string[]; parole: string[] };
 }
 
 export interface EsitoSimili {
@@ -181,6 +187,7 @@ export function leggiRispostaSimili(json: unknown): EsitoSimili {
       modificato: testo(r.modificato),
       punteggio: Number(r.punteggio) || 0,
       estratto: testo(r.estratto).slice(0, 600),
+      trovati: Array.isArray(r.trovati) ? r.trovati.map(testo).filter(Boolean).slice(0, MAX_TERMINI) : [],
     });
   }
   return {
@@ -194,7 +201,88 @@ export function leggiRispostaSimili(json: unknown): EsitoSimili {
 export function unisciRisultati(stessa: OffertaSimile[], simili: OffertaSimile[], max = 10): OffertaSimile[] {
   const visti = new Set<string>();
   const out: OffertaSimile[] = [];
-  for (const r of stessa) if (!visti.has(r.id) && visti.add(r.id)) out.push({ ...r, stessaCommessa: true });
+  const daSimili = new Map(simili.map((r) => [r.id, r]));
+  for (const r of stessa) {
+    if (visti.has(r.id)) continue;
+    visti.add(r.id);
+    // La ricerca per commessa vede solo la commessa: i pezzi trovati vengono dall'altra ricerca.
+    const altra = daSimili.get(r.id);
+    const trovati = [...new Set([...(r.trovati ?? []), ...(altra?.trovati ?? [])])];
+    out.push({ ...(altra ?? r), trovati, stessaCommessa: true });
+  }
   for (const r of simili) if (!visti.has(r.id) && visti.add(r.id)) out.push(r);
   return out.slice(0, max);
+}
+
+function normale(v: string): string {
+  return senzaAccenti(v).toLowerCase();
+}
+
+/** Il termine compare nel testo come parola (o inizio di parola: "chain" trova "chains"). */
+function contiene(testoNorm: string, termine: string): boolean {
+  const t = normale(termine).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${t}`).test(testoNorm);
+}
+
+/** Termini presenti in un testo (estratto + nome file), quando il gateway non li dice. */
+export function terminiNelTesto(termini: string[], testo: string): string[] {
+  const n = normale(testo);
+  return termini.filter((t) => contiene(n, t));
+}
+
+export interface Match {
+  percentuale: number;
+  commesse: string[];
+  codici: string[];
+  parole: string[];
+}
+
+/**
+ * Punteggio di match: con una commessa nella ricerca vale metà (l'altra metà sono i pezzi);
+ * fra i pezzi un codice (disegno, modello) pesa il doppio di una parola.
+ */
+export function calcolaMatch(termini: string[], trovati: string[]): Match {
+  const presi = new Set(trovati.map((t) => t.toUpperCase()));
+  const commesseRicerca = commesseDeiTermini(termini);
+  const radice = (c: string) => c.toUpperCase().replace(/C$/, "");
+  const radiciRicerca = [...new Set(commesseRicerca.map(radice))];
+  const commesse = commesseRicerca.filter((c) => presi.has(c));
+  const radiciTrovate = new Set(commesse.map(radice));
+  const altri = termini.filter((t) => !commesseRicerca.includes(t.toUpperCase()));
+  const peso = (t: string) => (eCodice(t) ? 2 : 1);
+  const totale = altri.reduce((sum, t) => sum + peso(t), 0);
+  const preso = altri.filter((t) => presi.has(t.toUpperCase()));
+  const quotaPezzi = totale ? preso.reduce((sum, t) => sum + peso(t), 0) / totale : 0;
+  const quotaCommessa = radiciRicerca.length ? radiciTrovate.size / radiciRicerca.length : 0;
+  const percentuale = radiciRicerca.length
+    ? totale
+      ? 50 * quotaCommessa + 50 * quotaPezzi
+      : 100 * quotaCommessa
+    : 100 * quotaPezzi;
+  return {
+    percentuale: Math.round(percentuale),
+    commesse,
+    codici: preso.filter(eCodice),
+    parole: preso.filter((t) => !eCodice(t)),
+  };
+}
+
+/** Aggiunge match e percentuale; dentro ogni gruppo (stessa commessa / altre) dalla più alta. */
+export function conPunteggio(termini: string[], risultati: OffertaSimile[]): OffertaSimile[] {
+  const conMatch = risultati.map((r, ordine) => {
+    const trovati = r.trovati.length ? r.trovati : terminiNelTesto(termini, `${r.nome}\n${r.estratto}`);
+    // Uscita dalla ricerca per commessa: la commessa c'è anche se l'estratto non la mostra.
+    const commesse = r.stessaCommessa ? commesseDeiTermini(termini).filter((c) => !trovati.includes(c)) : [];
+    const tutti = [...trovati, ...commesse];
+    const { percentuale, ...perche } = calcolaMatch(termini, tutti);
+    return { r: { ...r, trovati: tutti, percentuale, perche }, ordine };
+  });
+  return conMatch
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.r.stessaCommessa)) - Number(Boolean(a.r.stessaCommessa)) ||
+        (b.r.percentuale ?? 0) - (a.r.percentuale ?? 0) ||
+        a.ordine - b.ordine
+    )
+    .map((x) => x.r);
 }

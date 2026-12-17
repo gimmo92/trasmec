@@ -2,6 +2,7 @@ import "server-only";
 import { leggiRispostaCerca, MAX_CODICI, type NasRisultato } from "./nasesito";
 import {
   commesseDeiTermini,
+  conPunteggio,
   idValido,
   leggiRispostaSimili,
   MAX_RISULTATI,
@@ -154,7 +155,7 @@ export async function cercaOfferteSimili(termini: string[], n = 10): Promise<Esi
     commesse.length ? offerteSimili(commesse, n) : Promise.resolve(null),
     offerteSimili(termini, n),
   ]);
-  return { ...simili, risultati: unisciRisultati(stessa?.risultati ?? [], simili.risultati, n) };
+  return { ...simili, risultati: conPunteggio(termini, unisciRisultati(stessa?.risultati ?? [], simili.risultati, n)) };
 }
 
 /** GET /offerte/file: il PDF di un'offerta vecchia. `id` viene da una risposta di /offerte/simili. */

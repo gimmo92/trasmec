@@ -56,7 +56,8 @@ più Cloudflare Access). Servono due endpoint e un indice.
       "ticket": "103886885",
       "modificato": "2026-09-16 10:12",
       "punteggio": 7.4,
-      "estratto": "SPARE PARTS FOR TK35HPC\nUPPER BEND 45° FOR TK35HPC STD E05"
+      "estratto": "SPARE PARTS FOR TK35HPC\nUPPER BEND 45° FOR TK35HPC STD E05",
+      "trovati": ["TK35HPC", "upper", "bend"]
     }
   ]
 }
@@ -64,6 +65,10 @@ più Cloudflare Access). Servono due endpoint e un indice.
 
 - `punteggio`: più alto = più simile (es. `-bm25`). `estratto`: le righe del testo che
   contengono i termini (max ~5 righe / 600 caratteri; `snippet()` di FTS5 va bene).
+- `trovati`: i termini di `q` presenti nel testo dell'offerta (confronto senza maiuscole e accenti,
+  a inizio parola: "chain" trova "chains"; "BF0779C" trova "BF0779C-R007860"). L'app ci calcola
+  il perché del match e la percentuale; se manca, li ricava dall'estratto (meno preciso).
+- L'app fa due chiamate: una con le sole commesse (`q=BF0779 BF0779C`) e una con tutti i termini.
 - Nessun risultato → `risultati: []` (non 404). Indice non ancora pronto → 503.
 
 ## 3. `GET /offerte/file?id=<id>`
