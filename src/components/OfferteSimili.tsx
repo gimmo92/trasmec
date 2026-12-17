@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 interface OffertaSimile {
   id: string;
@@ -35,14 +35,9 @@ function dettagli(o: OffertaSimile): string {
   return [o.cliente, o.data || o.modificato, o.ticket && `ticket ${o.ticket}`].filter(Boolean).join(" · ");
 }
 
-function inCampoDiTesto(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
-}
-
 /**
  * Colonna accanto al form: offerte già fatte (NAS, Vendita Ricambi\Offerte) simili alla
- * richiesta, una alla volta, con frecce ‹ › (e ← → da tastiera) per scorrerle.
+ * richiesta, in lista; al click si aprono grandi nel visore, con frecce per scorrerle.
  */
 export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimili | null }) {
   const campoId = useId();
@@ -51,7 +46,8 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
   const [errore, setErrore] = useState("");
   const [risultati, setRisultati] = useState<OffertaSimile[] | null>(null);
   const [indicizzate, setIndicizzate] = useState(0);
-  const [indice, setIndice] = useState(0);
+  /** Offerta aperta nel visore grande (null = chiuso). */
+  const [aperta, setAperta] = useState<number | null>(null);
 
   async function cerca(init: RequestInit & { url: string }) {
     setBusy(true);
@@ -63,7 +59,7 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
       if (!res.ok) throw new Error(String(data.error || "Ricerca non riuscita"));
       setRisultati((data.risultati ?? []) as OffertaSimile[]);
       setIndicizzate(Number(data.indicizzate) || 0);
-      setIndice(0);
+      setAperta(null);
     } catch (err) {
       setRisultati(null);
       setErrore(err instanceof Error ? err.message : String(err));
@@ -93,24 +89,6 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [richiesta?.nonce]);
-
-  const totale = risultati?.length ?? 0;
-  const o = risultati?.[indice];
-  const prima = indice > 0;
-  const dopo = indice < totale - 1;
-
-  useEffect(() => {
-    if (!totale) return;
-    const tasto = (e: KeyboardEvent) => {
-      if (inCampoDiTesto(e.target)) return;
-      if (e.key === "ArrowLeft" && prima) setIndice((i) => i - 1);
-      else if (e.key === "ArrowRight" && dopo) setIndice((i) => i + 1);
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", tasto);
-    return () => window.removeEventListener("keydown", tasto);
-  }, [totale, prima, dopo]);
 
   return (
     <aside className="simili-col" aria-labelledby={`${campoId}-titolo`}>
@@ -146,50 +124,123 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
 
       {busy && <p className="field-help">Cerco sul NAS…</p>}
       {errore && <div className="warn small">{errore}</div>}
-      {!busy && risultati && totale === 0 && (
+      {!busy && risultati && risultati.length === 0 && (
         <p className="field-help">
           Nessuna offerta simile{indicizzate ? ` fra ${indicizzate} offerte` : ""}: togli qualche parola e cerca di nuovo.
         </p>
       )}
 
-      {o && (
-        <div className="simili-slide">
-          <div className="simili-slide-testa">
-            <button
-              type="button"
-              className="simili-freccia"
-              disabled={!prima}
-              onClick={() => setIndice(indice - 1)}
-              aria-label="Offerta precedente"
-            >
-              ‹
-            </button>
-            <div className="simili-slide-titolo">
-              <strong>
-                {o.numero}
-                {o.revisione ? ` ${o.revisione}` : ""}
-              </strong>
-              <span className="nas-msg">{dettagli(o)}</span>
-            </div>
-            <span className="simili-conta" aria-live="polite">
-              {indice + 1} / {totale}
-            </span>
-            <button
-              type="button"
-              className="simili-freccia"
-              disabled={!dopo}
-              onClick={() => setIndice(indice + 1)}
-              aria-label="Offerta successiva"
-            >
-              ›
-            </button>
-          </div>
-          <iframe key={o.id} className="simili-pdf" src={urlOfferta(o)} title={`Offerta ${o.numero}`} />
-          <a className="simili-apri" href={urlOfferta(o)} target="_blank" rel="noopener noreferrer">
-            Apri in una nuova scheda
-          </a>
-        </div>
+      {risultati && risultati.length > 0 && (
+        <ul className="simili-lista">
+          {risultati.map((r, i) => (
+            <li key={r.id}>
+              <button type="button" className="simili-voce" onClick={() => setAperta(i)}>
+                <span className="simili-voce-testa">
+                  <strong>
+                    {r.numero}
+                    {r.revisione ? ` ${r.revisione}` : ""}
+                  </strong>
+                  <span className="nas-msg">{dettagli(r)}</span>
+                </span>
+                {r.estratto && <span className="simili-estratto">{r.estratto}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {risultati && aperta !== null && risultati[aperta] && (
+        <VisoreOfferte offerte={risultati} indice={aperta} onIndice={setAperta} onChiudi={() => setAperta(null)} />
       )}
     </aside>
+  );
+}
+
+/** Visore grande: un PDF alla volta, frecce ‹ › (anche ← → da tastiera) per scorrere, Esc chiude. */
+function VisoreOfferte({
+  offerte,
+  indice,
+  onIndice,
+  onChiudi,
+}: {
+  offerte: OffertaSimile[];
+  indice: number;
+  onIndice: (i: number) => void;
+  onChiudi: () => void;
+}) {
+  const titoloId = useId();
+  const chiudiRef = useRef<HTMLButtonElement>(null);
+  const o = offerte[indice];
+  const prima = indice > 0;
+  const dopo = indice < offerte.length - 1;
+
+  useEffect(() => {
+    const precedente = document.activeElement as HTMLElement | null;
+    chiudiRef.current?.focus();
+    return () => precedente?.focus?.();
+  }, []);
+
+  useEffect(() => {
+    const tasto = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onChiudi();
+      else if (e.key === "ArrowLeft" && prima) onIndice(indice - 1);
+      else if (e.key === "ArrowRight" && dopo) onIndice(indice + 1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", tasto);
+    return () => window.removeEventListener("keydown", tasto);
+  }, [indice, prima, dopo, onIndice, onChiudi]);
+
+  return (
+    <div className="visore-sfondo" onClick={onChiudi}>
+      <div
+        className="visore"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titoloId}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="visore-testa">
+          <div className="visore-titolo">
+            <strong id={titoloId}>
+              {o.numero}
+              {o.revisione ? ` ${o.revisione}` : ""}
+            </strong>
+            <span className="nas-msg">{dettagli(o)}</span>
+          </div>
+          <span className="visore-conta" aria-live="polite">
+            {indice + 1} / {offerte.length}
+          </span>
+          <a href={urlOfferta(o)} target="_blank" rel="noopener noreferrer">
+            Nuova scheda
+          </a>
+          <button type="button" ref={chiudiRef} onClick={onChiudi} aria-label="Chiudi">
+            ✕
+          </button>
+        </header>
+        <div className="visore-corpo">
+          <button
+            type="button"
+            className="visore-freccia"
+            disabled={!prima}
+            onClick={() => onIndice(indice - 1)}
+            aria-label="Offerta precedente"
+          >
+            ‹
+          </button>
+          <iframe key={o.id} className="visore-pdf" src={urlOfferta(o)} title={`Offerta ${o.numero}`} />
+          <button
+            type="button"
+            className="visore-freccia"
+            disabled={!dopo}
+            onClick={() => onIndice(indice + 1)}
+            aria-label="Offerta successiva"
+          >
+            ›
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
