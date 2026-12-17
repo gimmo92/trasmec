@@ -261,3 +261,29 @@ describe("client nas", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("commesseNelTesto", () => {
+  it("trova le commesse citate, anche dentro commessa-disegno, senza doppioni", async () => {
+    const { commesseNelTesto } = await import("@/lib/nasesito");
+    expect(
+      commesseNelTesto([
+        "",
+        "Fwd: {105897340} Screw conveyor CR400S - Request for quotation",
+        "machine AU0570C, drawing C008156; old job BF0779 and BF0779C, see BE1134C-R007622",
+      ])
+    ).toEqual(["AU0570C", "BF0779", "BE1134C"]);
+  });
+
+  it("un disegno di due lettere e quattro cifre non è una commessa", async () => {
+    const { commesseNelTesto, COMMESSA_RE } = await import("@/lib/nasesito");
+    expect(commesseNelTesto(["CR1548 e DV126707 e R001324"])).toEqual([]);
+    expect(COMMESSA_RE.test("AA1107C")).toBe(true);
+    expect(COMMESSA_RE.test("BE2698")).toBe(true);
+    expect(COMMESSA_RE.test("CR1548")).toBe(false);
+  });
+
+  it("al massimo 4 commesse", async () => {
+    const { commesseNelTesto } = await import("@/lib/nasesito");
+    expect(commesseNelTesto(["BA0001C BA0002C BA0003C BA0004C BA0005C"])).toHaveLength(4);
+  });
+});

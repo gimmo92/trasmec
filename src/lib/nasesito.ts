@@ -57,8 +57,34 @@ export const MAX_CODICI = 50;
 /** Numeri d'ordine (conferme d'ordine), es. IT00126COC00104: portano a motor list e sensor list. */
 export const ORDINE_RE = /^IT\d{5,}[A-Z]{2,4}\d{3,}$/i;
 
-/** Commesse (BB2669C, BF1510C, BE2698): portano alla distinta macchina. */
-export const COMMESSA_RE = /^B[A-Z]\d{4}[A-Z]?$/i;
+/**
+ * Commesse (BB2669C, BF1510C, BE2698, AA1107C, AU0570C): portano alla distinta macchina.
+ * Senza la C finale solo le B…: "CR1548" è un disegno, non una commessa.
+ */
+export const COMMESSA_RE = /^(B[A-Z]\d{4}[A-Z]?|[A-Z]{2}\d{4}C)$/i;
+
+/** Massimo di commesse cercate in automatico per una richiesta cliente. */
+export const MAX_COMMESSE_AUTO = 4;
+
+/**
+ * Commesse citate nei testi (mail, commessa scritta dall'operatore, lettura di Claude), per
+ * recuperare dal NAS la distinta senza caricarla a mano. "BE1134C-R007622" → BE1134C.
+ */
+export function commesseNelTesto(testi: Array<string | null | undefined>): string[] {
+  const out: string[] = [];
+  for (const testo of testi) {
+    if (!testo) continue;
+    for (const m of testo.toUpperCase().matchAll(/(?<![A-Z0-9])([A-Z]{2}\d{4}[A-Z]?)(?![A-Z0-9])/g)) {
+      const codice = m[1];
+      if (!COMMESSA_RE.test(codice)) continue;
+      // BF0779 e BF0779C sono la stessa commessa: tiene la prima forma vista.
+      const radice = codice.replace(/C$/, "");
+      if (out.some((c) => c.replace(/C$/, "") === radice)) continue;
+      out.push(codice);
+    }
+  }
+  return out.slice(0, MAX_COMMESSE_AUTO);
+}
 
 /**
  * Il gateway cerca il codice come parola intera: "BF0779" non trova "BF0779C-R007860.xlsx".

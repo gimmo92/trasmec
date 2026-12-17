@@ -445,8 +445,8 @@ export default function OfferteV2() {
         <section className="v2-section" aria-labelledby="v2-sez-sorgenti">
           <h3 id="v2-sez-sorgenti">2. File sorgente</h3>
           <p className="field-help" style={{ margin: 0 }}>
-            Facoltativi: distinta Excel e disegni del pezzo. Se li aggiungi, l&apos;offerta usa questi file
-            invece di cercarli per commessa.
+            Facoltativi: se non ne aggiungi, la distinta della commessa citata nella mail arriva da sola
+            dal NAS. Se li aggiungi, l&apos;offerta usa solo questi file.
           </p>
         <div className="v2-mail">
                     <input

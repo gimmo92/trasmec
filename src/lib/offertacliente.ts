@@ -7,6 +7,8 @@ import type { DistintaComponent, DistintaFile, DistintaSection, RuotaSettori, So
 import { findSource, sourceFromUpload, type SorgenteCaricato } from "./sorgente";
 import { priceArticle } from "./ypri";
 import { terminiRicerca } from "./offertesimili";
+import { commesseNelTesto } from "./nasesito";
+import { sorgentiDalNas } from "./nasimport";
 
 /** Condizioni standard dell'offerta ricambi (lo sconto viene dal cliente nel listino YPRI). */
 const GIORNI = 20;
@@ -1101,12 +1103,30 @@ export async function buildOffertaCliente(input: {
     ...matricole,
     ...codesIn(corpus),
   ].filter(Boolean);
-  const caricati = sourceFromUpload(input.sorgenti ?? []);
+  // File sorgente: quelli scelti dall'operatore; se non ne ha scelti, le distinte delle
+  // commesse citate nella richiesta arrivano da sole dal NAS.
+  const sceltiUtente = input.sorgenti ?? [];
+  const dalNas: SorgenteCaricato[] = [];
+  const avvisiNas: string[] = [];
+  const commesseCercate = new Set<string>();
+  const recuperaNas = async (testi: Array<string | undefined>): Promise<boolean> => {
+    if (sceltiUtente.length) return false;
+    const nuove = commesseNelTesto(testi).filter((c) => !commesseCercate.has(c));
+    if (!nuove.length) return false;
+    nuove.forEach((c) => commesseCercate.add(c));
+    const esito = await sorgentiDalNas(nuove);
+    for (const file of esito.sorgenti) if (!dalNas.some((f) => f.name === file.name)) dalNas.push(file);
+    avvisiNas.push(...esito.avvisi);
+    return esito.sorgenti.length > 0;
+  };
+  await recuperaNas([input.commessa, email.subject, corpus]);
+  const sorgentiUsati = () => (sceltiUtente.length ? sceltiUtente : dalNas);
+  let caricati = sourceFromUpload(sorgentiUsati());
   // PDF tra i file sorgente (es. distinta storica scansionata di una matricola vecchia):
   // Claude li legge per completare i dati tecnici dei pezzi chiesti.
   const documentiTrasmec: { name: string; data: Uint8Array; trasmec: boolean }[] = [];
   let pesoDocumenti = allegati.scansioni.reduce((sum, doc) => sum + doc.data.length, 0);
-  for (const file of input.sorgenti ?? []) {
+  for (const file of sorgentiUsati()) {
     if (!file.data || !/\.pdf$/i.test(file.name)) continue;
     if (pesoDocumenti + file.data.length > MAX_SCANSIONI) continue;
     pesoDocumenti += file.data.length;
@@ -1129,6 +1149,11 @@ export async function buildOffertaCliente(input: {
     }
   }
 
+  // Claude ha trovato la commessa (in foto, nel PDF, scritta in altro modo): distinta dal NAS.
+  if (lettura && (await recuperaNas([lettura.commessa, lettura.matricola]))) {
+    caricati = sourceFromUpload(sorgentiUsati());
+  }
+
   const daClaude: RichiestaRiga[] = (lettura?.pezzi ?? [])
     .map(richiestaDaPezzo)
     .filter((row) => row.componente || row.voci?.length || row.ruota || row.catena);
@@ -1142,7 +1167,7 @@ export async function buildOffertaCliente(input: {
   ].filter(Boolean);
   const hit = caricati ?? findSource(needles) ?? prelim;
   const distinta = hit?.distinte[0];
-  const avvisi: string[] = [];
+  const avvisi: string[] = [...avvisiNas];
   if (lettura) avvisi.push("Pezzi individuati da Claude nella mail.");
   if (allegati.usati.length) avvisi.push(`Letti gli allegati: ${allegati.usati.join(", ")}.`);
   if (allegati.scartati.length) avvisi.push(`Allegati non usati: ${allegati.scartati.join(", ")}.`);
@@ -1156,7 +1181,9 @@ export async function buildOffertaCliente(input: {
   let servonoSorgenti = !richieste.length;
   const avvisoSorgenti = () => {
     if (!hit) {
-      avvisi.push("Nessun file sorgente corrisponde alla commessa o al ticket: caricali in «File sorgente».");
+      avvisi.push(
+        "Nessun file sorgente trovato (né sul NAS né in archivio) per la commessa o il ticket: caricali in «File sorgente»."
+      );
     } else if (!distinta) {
       avvisi.push("Trovati allegati, ma nessuna distinta Excel da cui leggere i pezzi.");
     }

@@ -2,7 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { getJson, putJson, useCloud } from "./cloud";
-import { listDocumenti, saveDocumento } from "./documenti";
+import { listDocumenti, readDocumento, saveDocumento } from "./documenti";
 import { cerca, NasErrore, nasConfigurato, scaricaFile } from "./nas";
 import {
   chiaveCache,
@@ -196,4 +196,51 @@ export async function copieDiCodice(codice: string): Promise<NasFile[]> {
   if (!r) return [];
   const tutte = r.occorrenze?.length ? r.occorrenze : r.migliore ? [r.migliore] : [];
   return tutte;
+}
+
+export interface SorgentiDalNas {
+  /** File importati e letti: le distinte Excel e i PDF con i dati, gli altri solo col nome. */
+  sorgenti: { name: string; data?: Buffer }[];
+  /** Messaggi per l'operatore (trovato, non trovato, NAS offline). */
+  avvisi: string[];
+}
+
+/** Oltre questa dimensione un PDF dal NAS entra solo col nome (Claude legge al massimo ~4 MB). */
+const MAX_PDF_SORGENTE = 3 * 1024 * 1024;
+
+/**
+ * Richiesta cliente: recupera dal NAS la distinta delle commesse citate, come se l'operatore
+ * l'avesse caricata. Non lancia mai: se il NAS non c'è restano il caricamento manuale e gli avvisi.
+ */
+export async function sorgentiDalNas(commesse: string[]): Promise<SorgentiDalNas> {
+  if (!commesse.length || !nasConfigurato()) return { sorgenti: [], avvisi: [] };
+  let esito: EsitoRecupero;
+  try {
+    esito = await recuperaDalNas(commesse);
+  } catch {
+    return { sorgenti: [], avvisi: ["Archivio NAS non raggiungibile: carica i file sorgente a mano."] };
+  }
+  if (!esito.online && esito.esiti.every((e) => !e.importati.length)) {
+    return { sorgenti: [], avvisi: ["Archivio NAS non raggiungibile: carica i file sorgente a mano."] };
+  }
+  const sorgenti: SorgentiDalNas["sorgenti"] = [];
+  const avvisi: string[] = [];
+  for (const e of esito.esiti) {
+    if (!e.importati.length) {
+      avvisi.push(`Commessa ${e.codice}: ${e.messaggio}`);
+      continue;
+    }
+    for (const { nome } of e.importati) {
+      if (sorgenti.some((s) => s.name === nome)) continue;
+      try {
+        const data = await readDocumento(nome);
+        const leggibile = /\.(xlsx|xlsm|xls)$/i.test(nome) || (/\.pdf$/i.test(nome) && data.length <= MAX_PDF_SORGENTE);
+        sorgenti.push(leggibile ? { name: nome, data } : { name: nome });
+      } catch {
+        sorgenti.push({ name: nome });
+      }
+    }
+    avvisi.push(`Dal NAS per la commessa ${e.codice}: ${e.importati.map((i) => i.nome).join(", ")}.`);
+  }
+  return { sorgenti, avvisi };
 }
