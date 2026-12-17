@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import RecuperaNas from "@/components/RecuperaNas";
-import OfferteSimili from "@/components/OfferteSimili";
+import OfferteSimili, { type RichiestaSimili } from "@/components/OfferteSimili";
 import { nomeDaEmail, ricordaCliente, useClientiNoti } from "@/components/clientiNoti";
 
 interface RigaRichiesta {
@@ -179,6 +179,7 @@ export default function OfferteV2() {
   const [istruzione, setIstruzione] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [offer, setOffer] = useState<OffertaCliente | null>(null);
+  const [richiestaSimili, setRichiestaSimili] = useState<RichiestaSimili | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [sorgenti, setSorgenti] = useState<File[]>([]);
   const [sorgentiError, setSorgentiError] = useState<string | null>(null);
@@ -311,6 +312,25 @@ export default function OfferteV2() {
     }
   };
 
+  /** Offerte simili: dai termini dell'offerta generata se c'è, altrimenti dalla mail. */
+  const trovaSimili = async () => {
+    const nonce = Date.now();
+    if (offer?.ricercaSimili) {
+      setRichiestaSimili({ nonce, termini: offer.ricercaSimili });
+      return;
+    }
+    const base = {
+      nonce,
+      commessa: commessa.trim(),
+      righe: righe.map((r) => r.componente.trim()).filter(Boolean),
+    };
+    if (mail?.msg) setRichiestaSimili({ ...base, subject: mail.msg.subject, body: mail.msg.body });
+    else if (mail) setRichiestaSimili({ ...base, eml: await mail.file.text() });
+    else setRichiestaSimili(base);
+  };
+
+  const puoCercareSimili = Boolean(mail || commessa.trim() || righe.some((r) => r.componente.trim()));
+
   const modifica = async () => {
     if (!offer || !istruzione.trim()) return;
     setRevising(true);
@@ -342,6 +362,7 @@ export default function OfferteV2() {
         </p>
       </div>
 
+      <div className="v2-split">
       <form
         className="v2-form"
         onSubmit={(e) => {
@@ -555,8 +576,15 @@ export default function OfferteV2() {
           >
             {generating ? "Generazione…" : "Genera offerta"}
           </button>
+          <span title={puoCercareSimili ? undefined : "Carica la mail o scrivi commessa e pezzi"}>
+            <button type="button" disabled={!puoCercareSimili} onClick={() => void trovaSimili()}>
+              Trova offerte simili
+            </button>
+          </span>
         </div>
       </form>
+      <OfferteSimili richiesta={richiestaSimili} />
+      </div>
 
       {error && <div className="warn">Errore: {error}</div>}
 
@@ -572,7 +600,6 @@ export default function OfferteV2() {
               File sorgente: {offer.fonti.join(", ")}
             </p>
           )}
-          {offer.ricercaSimili ? <OfferteSimili terminiIniziali={offer.ricercaSimili} /> : null}
           <article className="cliente-offer">
             <header className="co-head">
               <img className="co-logo" src="/logos/trasmec.png" alt="Trasmec" />

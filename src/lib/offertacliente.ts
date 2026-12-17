@@ -1048,6 +1048,21 @@ function drawingFor(hit: SourceHit, query: string): string {
   return "";
 }
 
+/**
+ * Termini per cercare le offerte simili prima di generare l'offerta: dalla richiesta del ticket
+ * (senza il resto del thread), oggetto, commessa e pezzi scritti a mano.
+ */
+export function terminiSimiliDaMail(input: {
+  email: { subject: string; text: string };
+  commessa?: string;
+  righe?: string[];
+}): string[] {
+  const { subject, text } = input.email;
+  const ticket = subject.match(/\{(\d{6,})\}/)?.[1] ?? text.match(/\{(\d{6,})\}/)?.[1] ?? "";
+  const richiesta = ticketRequest(text, ticket) || customerRequest(text);
+  return terminiRicerca([input.commessa, ...(input.righe ?? []), subject, richiesta]);
+}
+
 export async function buildOffertaCliente(input: {
   emailRaw?: string;
   /** Mail già letta (ad esempio da un .msg di Outlook). Ha la precedenza su emailRaw. */

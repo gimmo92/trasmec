@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 interface OffertaSimile {
   id: string;
@@ -15,31 +15,55 @@ interface OffertaSimile {
   estratto: string;
 }
 
+/** Cosa cercare: termini già pronti (offerta generata) oppure la richiesta del cliente. */
+export interface RichiestaSimili {
+  /** Cambia a ogni pressione di «Trova offerte simili»: fa ripartire la ricerca. */
+  nonce: number;
+  termini?: string;
+  subject?: string;
+  body?: string;
+  eml?: string;
+  commessa?: string;
+  righe?: string[];
+}
+
+function urlOfferta(o: OffertaSimile): string {
+  return `/api/nas/offerta?id=${encodeURIComponent(o.id)}`;
+}
+
+function dettagli(o: OffertaSimile): string {
+  return [o.cliente, o.data || o.modificato, o.ticket && `ticket ${o.ticket}`].filter(Boolean).join(" · ");
+}
+
+function inCampoDiTesto(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+}
+
 /**
- * Offerte già fatte (NAS, Vendita Ricambi\Offerte) simili alla richiesta del cliente:
- * la ricerca parte da sola con i termini dell'offerta generata e si può correggere a mano.
+ * Colonna accanto al form: offerte già fatte (NAS, Vendita Ricambi\Offerte) simili alla
+ * richiesta, una alla volta, con frecce ‹ › (e ← → da tastiera) per scorrerle.
  */
-export default function OfferteSimili({ terminiIniziali }: { terminiIniziali: string }) {
+export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimili | null }) {
   const campoId = useId();
-  const [testo, setTesto] = useState(terminiIniziali);
+  const [testo, setTesto] = useState("");
   const [busy, setBusy] = useState(false);
   const [errore, setErrore] = useState("");
   const [risultati, setRisultati] = useState<OffertaSimile[] | null>(null);
   const [indicizzate, setIndicizzate] = useState(0);
-  /** Indice dell'offerta aperta nel visore (null = chiuso). */
-  const [aperta, setAperta] = useState<number | null>(null);
+  const [indice, setIndice] = useState(0);
 
-  async function cerca(q: string) {
-    if (!q.trim()) return;
+  async function cerca(init: RequestInit & { url: string }) {
     setBusy(true);
     setErrore("");
     try {
-      const res = await fetch(`/api/nas/offerte-simili?q=${encodeURIComponent(q)}`);
+      const res = await fetch(init.url, init);
       const data = await res.json().catch(() => ({}));
+      if (Array.isArray(data.termini)) setTesto(data.termini.join(" "));
       if (!res.ok) throw new Error(String(data.error || "Ricerca non riuscita"));
       setRisultati((data.risultati ?? []) as OffertaSimile[]);
-      setAperta(null);
       setIndicizzate(Number(data.indicizzate) || 0);
+      setIndice(0);
     } catch (err) {
       setRisultati(null);
       setErrore(err instanceof Error ? err.message : String(err));
@@ -48,170 +72,124 @@ export default function OfferteSimili({ terminiIniziali }: { terminiIniziali: st
     }
   }
 
-  // Nuova offerta generata → nuova ricerca automatica.
+  const cercaParole = (q: string) => {
+    if (q.trim()) void cerca({ url: `/api/nas/offerte-simili?q=${encodeURIComponent(q)}` });
+  };
+
+  // Ogni «Trova offerte simili» fa una ricerca nuova.
   useEffect(() => {
-    setTesto(terminiIniziali);
-    setRisultati(null);
-    setAperta(null);
-    if (terminiIniziali.trim()) void cerca(terminiIniziali);
-  }, [terminiIniziali]);
+    if (!richiesta) return;
+    if (richiesta.termini) {
+      setTesto(richiesta.termini);
+      cercaParole(richiesta.termini);
+      return;
+    }
+    const { nonce: _nonce, termini: _termini, ...dati } = richiesta;
+    void cerca({
+      url: "/api/nas/offerte-simili",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dati),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [richiesta?.nonce]);
 
-  return (
-    <section className="nas-box simili-box" aria-labelledby={`${campoId}-titolo`}>
-      <h3 id={`${campoId}-titolo`}>Offerte simili sul NAS</h3>
-      <label className="field-label" htmlFor={campoId}>
-        Parole da cercare nelle offerte già fatte
-      </label>
-      <div className="nas-row">
-        <input
-          id={campoId}
-          type="search"
-          value={testo}
-          onChange={(e) => setTesto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void cerca(testo);
-            }
-          }}
-          placeholder="Es. TK35HPC upper bend"
-        />
-        <button type="button" disabled={busy || !testo.trim()} onClick={() => void cerca(testo)}>
-          {busy ? "Cerco…" : "Cerca"}
-        </button>
-      </div>
-      <span className="field-help">
-        Macchina, commessa, codici e descrizioni dei pezzi: escono prima le offerte con più parole in comune.
-      </span>
-      {errore && <div className="warn small">{errore}</div>}
-      {risultati && risultati.length === 0 && (
-        <div className="v2-mail-meta">
-          Nessuna offerta simile{indicizzate ? ` fra ${indicizzate} offerte` : ""}: prova con meno parole.
-        </div>
-      )}
-      {risultati && risultati.length > 0 && (
-        <ul className="simili-lista">
-          {risultati.map((r, i) => (
-            <li key={r.id}>
-              <div className="nas-row">
-                <button type="button" className="link" onClick={() => setAperta(i)}>
-                  <strong>
-                    {r.numero}
-                    {r.revisione ? ` ${r.revisione}` : ""}
-                  </strong>
-                </button>
-                <span className="nas-msg">
-                  {[r.cliente, r.data || r.modificato, r.ticket && `ticket ${r.ticket}`].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-              {r.estratto && <div className="simili-estratto">{r.estratto}</div>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {risultati && aperta !== null && risultati[aperta] && (
-        <VisoreOfferte offerte={risultati} indice={aperta} onIndice={setAperta} onChiudi={() => setAperta(null)} />
-      )}
-    </section>
-  );
-}
-
-function urlOfferta(o: OffertaSimile): string {
-  return `/api/nas/offerta?id=${encodeURIComponent(o.id)}`;
-}
-
-/** Visore a schermo intero: un PDF alla volta, frecce ← → (anche da tastiera) per scorrere, Esc chiude. */
-function VisoreOfferte({
-  offerte,
-  indice,
-  onIndice,
-  onChiudi,
-}: {
-  offerte: OffertaSimile[];
-  indice: number;
-  onIndice: (i: number) => void;
-  onChiudi: () => void;
-}) {
-  const titoloId = useId();
-  const chiudiRef = useRef<HTMLButtonElement>(null);
-  const o = offerte[indice];
+  const totale = risultati?.length ?? 0;
+  const o = risultati?.[indice];
   const prima = indice > 0;
-  const dopo = indice < offerte.length - 1;
+  const dopo = indice < totale - 1;
 
   useEffect(() => {
-    const precedente = document.activeElement as HTMLElement | null;
-    chiudiRef.current?.focus();
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      precedente?.focus?.();
-    };
-  }, []);
-
-  useEffect(() => {
+    if (!totale) return;
     const tasto = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onChiudi();
-      else if (e.key === "ArrowLeft" && prima) onIndice(indice - 1);
-      else if (e.key === "ArrowRight" && dopo) onIndice(indice + 1);
+      if (inCampoDiTesto(e.target)) return;
+      if (e.key === "ArrowLeft" && prima) setIndice((i) => i - 1);
+      else if (e.key === "ArrowRight" && dopo) setIndice((i) => i + 1);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", tasto);
     return () => window.removeEventListener("keydown", tasto);
-  }, [indice, prima, dopo, onIndice, onChiudi]);
+  }, [totale, prima, dopo]);
 
   return (
-    <div className="visore-sfondo" onClick={onChiudi}>
-      <div
-        className="visore"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titoloId}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="visore-testa">
-          <div className="visore-titolo">
-            <strong id={titoloId}>
-              {o.numero}
-              {o.revisione ? ` ${o.revisione}` : ""}
-            </strong>
-            <span className="nas-msg">
-              {[o.cliente, o.data || o.modificato, o.ticket && `ticket ${o.ticket}`].filter(Boolean).join(" · ")}
-            </span>
-          </div>
-          <span className="visore-conta" aria-live="polite">
-            {indice + 1} / {offerte.length}
-          </span>
-          <a href={urlOfferta(o)} target="_blank" rel="noopener noreferrer">
-            Nuova scheda
-          </a>
-          <button type="button" ref={chiudiRef} onClick={onChiudi} aria-label="Chiudi">
-            ✕
-          </button>
-        </header>
-        <div className="visore-corpo">
-          <button
-            type="button"
-            className="visore-freccia"
-            disabled={!prima}
-            onClick={() => onIndice(indice - 1)}
-            aria-label="Offerta precedente"
-          >
-            ‹
-          </button>
-          <iframe key={o.id} className="visore-pdf" src={urlOfferta(o)} title={`Offerta ${o.numero}`} />
-          <button
-            type="button"
-            className="visore-freccia"
-            disabled={!dopo}
-            onClick={() => onIndice(indice + 1)}
-            aria-label="Offerta successiva"
-          >
-            ›
+    <aside className="simili-col" aria-labelledby={`${campoId}-titolo`}>
+      <h3 id={`${campoId}-titolo`}>Offerte simili</h3>
+
+      {richiesta || testo ? (
+        <div className="nas-row">
+          <label className="sr-only" htmlFor={campoId}>
+            Parole da cercare nelle offerte già fatte
+          </label>
+          <input
+            id={campoId}
+            type="search"
+            value={testo}
+            onChange={(e) => setTesto(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                cercaParole(testo);
+              }
+            }}
+            placeholder="Es. TK35HPC upper bend"
+          />
+          <button type="button" disabled={busy || !testo.trim()} onClick={() => cercaParole(testo)}>
+            Cerca
           </button>
         </div>
-      </div>
-    </div>
+      ) : (
+        <p className="field-help simili-vuoto">
+          Carica la mail e premi «Trova offerte simili»: qui scorri le offerte già fatte per richieste simili.
+        </p>
+      )}
+
+      {busy && <p className="field-help">Cerco sul NAS…</p>}
+      {errore && <div className="warn small">{errore}</div>}
+      {!busy && risultati && totale === 0 && (
+        <p className="field-help">
+          Nessuna offerta simile{indicizzate ? ` fra ${indicizzate} offerte` : ""}: togli qualche parola e cerca di nuovo.
+        </p>
+      )}
+
+      {o && (
+        <div className="simili-slide">
+          <div className="simili-slide-testa">
+            <button
+              type="button"
+              className="simili-freccia"
+              disabled={!prima}
+              onClick={() => setIndice(indice - 1)}
+              aria-label="Offerta precedente"
+            >
+              ‹
+            </button>
+            <div className="simili-slide-titolo">
+              <strong>
+                {o.numero}
+                {o.revisione ? ` ${o.revisione}` : ""}
+              </strong>
+              <span className="nas-msg">{dettagli(o)}</span>
+            </div>
+            <span className="simili-conta" aria-live="polite">
+              {indice + 1} / {totale}
+            </span>
+            <button
+              type="button"
+              className="simili-freccia"
+              disabled={!dopo}
+              onClick={() => setIndice(indice + 1)}
+              aria-label="Offerta successiva"
+            >
+              ›
+            </button>
+          </div>
+          <iframe key={o.id} className="simili-pdf" src={urlOfferta(o)} title={`Offerta ${o.numero}`} />
+          <a className="simili-apri" href={urlOfferta(o)} target="_blank" rel="noopener noreferrer">
+            Apri in una nuova scheda
+          </a>
+        </div>
+      )}
+    </aside>
   );
 }
