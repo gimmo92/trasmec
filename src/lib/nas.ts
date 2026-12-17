@@ -1,5 +1,6 @@
 import "server-only";
 import { leggiRispostaCerca, MAX_CODICI, type NasRisultato } from "./nasesito";
+import { idValido, leggiRispostaSimili, MAX_RISULTATI, MAX_TERMINI, type EsitoSimili } from "./offertesimili";
 
 /**
  * Client del gateway NAS Trasmec (sola lettura, dietro Cloudflare Tunnel).
@@ -113,6 +114,35 @@ export async function scaricaFile(percorso: string): Promise<{ data: Buffer; con
   try {
     const data = Buffer.from(await res.arrayBuffer());
     return { data, contentType: res.headers.get("content-type") || "application/octet-stream" };
+  } catch {
+    throw new NasErrore("offline", OFFLINE);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** GET /offerte/simili: offerte già fatte più simili ai termini (indice full-text del gateway). */
+export async function offerteSimili(termini: string[], n = 10): Promise<EsitoSimili> {
+  const q = termini.filter(Boolean).slice(0, MAX_TERMINI);
+  if (!q.length) return { risultati: [], indicizzate: 0, aggiornato: "" };
+  const quante = Math.max(1, Math.min(MAX_RISULTATI, Math.floor(n)));
+  const res = await richiesta(`/offerte/simili?q=${encodeURIComponent(q.join(" "))}&n=${quante}`);
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch {
+    throw new NasErrore("risposta", "Risposta del NAS non leggibile.");
+  }
+  return leggiRispostaSimili(json);
+}
+
+/** GET /offerte/file: il PDF di un'offerta vecchia. `id` viene da una risposta di /offerte/simili. */
+export async function scaricaOfferta(id: string): Promise<{ data: Buffer; contentType: string }> {
+  if (!idValido(id)) throw new NasErrore("non-trovato", "Offerta non valida.");
+  const res = await richiesta(`/offerte/file?id=${encodeURIComponent(id)}`);
+  const timer = setTimeout(() => void res.body?.cancel().catch(() => {}), TIMEOUT_CORPO_MS);
+  try {
+    return { data: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get("content-type") || "application/pdf" };
   } catch {
     throw new NasErrore("offline", OFFLINE);
   } finally {

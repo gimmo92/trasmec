@@ -6,6 +6,7 @@ import { extractPdfTextFromBuffer } from "./orderpdf";
 import type { DistintaComponent, DistintaFile, DistintaSection, RuotaSettori, SourceHit } from "./sorgente";
 import { findSource, sourceFromUpload, type SorgenteCaricato } from "./sorgente";
 import { priceArticle } from "./ypri";
+import { terminiRicerca } from "./offertesimili";
 
 /** Condizioni standard dell'offerta ricambi (lo sconto viene dal cliente nel listino YPRI). */
 const GIORNI = 20;
@@ -107,6 +108,8 @@ export interface OffertaCliente {
   consegna: string;
   avvisi: string[];
   fonti: string[];
+  /** Termini per cercare sul NAS le offerte già fatte simili a questa richiesta. */
+  ricercaSimili?: string;
 }
 
 const STOP = new Set([
@@ -1336,6 +1339,13 @@ export async function buildOffertaCliente(input: {
     consegna: `ESTIMATED TIME READY: ${giorni} WORKING DAYS AFTER ORDER RECEIPT`,
     avvisi,
     fonti,
+    ricercaSimili: terminiRicerca([
+      macchina,
+      matricola,
+      email.subject,
+      ...richieste.map((row) => row.componente),
+      ...righe.map((row) => `${row.articolo} ${row.disegno} ${row.descrizione}`),
+    ]).join(" "),
   };
 }
 

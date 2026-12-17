@@ -1447,6 +1447,7 @@ button.danger:hover:not(:disabled) {
   .v2-head,
   .cliente-wrap .v2-actions,
   .cliente-fonti,
+  .simili-box,
   .co-revise,
   .warn {
     display: none !important;
@@ -1686,6 +1687,40 @@ button.danger:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel-2);
+}
+
+/* Offerte simili sul NAS */
+.simili-box {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.simili-box h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.simili-lista {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.simili-lista li {
+  font-size: 13px;
+}
+
+.simili-estratto {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
 }
 
 button.link {

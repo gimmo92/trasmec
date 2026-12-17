@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { idValido, leggiRispostaSimili, MAX_TERMINI, terminiRicerca } from "@/lib/offertesimili";
+import { NasErrore, offerteSimili, scaricaOfferta } from "@/lib/nas";
+
+describe("terminiRicerca", () => {
+  it("mette prima i codici e toglie le parole vuote", () => {
+    const t = terminiRicerca([
+      "TK35HPC",
+      "BE1134C-R007622",
+      "Fwd: {103886885} Request for quotation - upper bend",
+      "UPPER BEND 45° FOR TK35HPC STD E05",
+    ]);
+    expect(t.slice(0, 2)).toEqual(["TK35HPC", "BE1134C-R007622"]);
+    expect(t).toContain("upper");
+    expect(t).toContain("bend");
+    expect(t).not.toContain("request");
+    expect(t).not.toContain("for");
+    expect(t).not.toContain("fwd");
+    // Il numero ticket (solo cifre) non serve: le offerte vecchie hanno altri ticket.
+    expect(t).not.toContain("103886885");
+  });
+
+  it("niente doppioni, senza accenti, al massimo MAX_TERMINI", () => {
+    const t = terminiRicerca(["Albero coclea Ø950 sinistro", "ALBERO COCLEA", "più"]);
+    expect(t.filter((x) => x === "albero")).toHaveLength(1);
+    expect(t).not.toContain("piu");
+    const tanti = terminiRicerca([Array.from({ length: 80 }, (_, i) => `parola${"x".repeat(i % 5)}abc${i}`).join(" ")]);
+    expect(tanti.length).toBeLessThanOrEqual(MAX_TERMINI);
+  });
+
+  it("parole col trattino che non sono codici si spezzano", () => {
+    expect(terminiRicerca(["left-hand spirals"])).toEqual(["left", "hand", "spirals"]);
+  });
+});
+
+describe("idValido", () => {
+  it("accetta solo PDF relativi alla cartella offerte", () => {
+    expect(idValido("2026\\IT00126SPO00929R00.pdf")).toBe(true);
+    expect(idValido("IT00126SPO00929R00.pdf")).toBe(true);
+    expect(idValido("..\\..\\segreto.pdf")).toBe(false);
+    expect(idValido("\\\\nas01\\x\\a.pdf")).toBe(false);
+    expect(idValido("C:\\a.pdf")).toBe(false);
+    expect(idValido("a.exe")).toBe(false);
+    expect(idValido(42)).toBe(false);
+  });
+});
+
+describe("leggiRispostaSimili", () => {
+  it("legge i risultati e scarta id non validi", () => {
+    const esito = leggiRispostaSimili({
+      indicizzate: 5400,
+      aggiornato: "2026-12-17T02:00:00Z",
+      risultati: [
+        { id: "2026\\IT00126SPO00929R00.pdf", nome: "IT00126SPO00929R00.pdf", cliente: "KRONOSPAN S.L.", punteggio: "7.5" },
+        { id: "../fuori.pdf", nome: "x" },
+        null,
+      ],
+    });
+    expect(esito.indicizzate).toBe(5400);
+    expect(esito.risultati).toHaveLength(1);
+    expect(esito.risultati[0]).toMatchObject({ numero: "IT00126SPO00929", cliente: "KRONOSPAN S.L.", punteggio: 7.5 });
+  });
+});
+
+describe("gateway /offerte", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubEnv("NAS_URL", "https://nas.example/");
+    vi.stubEnv("NAS_API_KEY", "k");
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it("manda i termini separati da spazio e il numero di risultati", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ risultati: [] }), { status: 200 }));
+    await offerteSimili(["TK35HPC", "upper", "bend"], 99);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toBe("https://nas.example/offerte/simili?q=TK35HPC%20upper%20bend&n=20");
+    expect(fetchMock.mock.calls[0][1].headers["X-Api-Key"]).toBe("k");
+  });
+
+  it("senza termini non chiama il gateway", async () => {
+    expect((await offerteSimili([])).risultati).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("endpoint assente sul gateway → non-trovato", async () => {
+    fetchMock.mockResolvedValue(new Response("", { status: 404 }));
+    await expect(offerteSimili(["x123"])).rejects.toMatchObject({ tipo: "non-trovato" });
+  });
+
+  it("scaricaOfferta rifiuta id fuori cartella senza chiamare il gateway", async () => {
+    await expect(scaricaOfferta("../../a.pdf")).rejects.toBeInstanceOf(NasErrore);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

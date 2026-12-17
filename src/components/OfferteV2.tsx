@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import RecuperaNas from "@/components/RecuperaNas";
+import OfferteSimili from "@/components/OfferteSimili";
 import { nomeDaEmail, ricordaCliente, useClientiNoti } from "@/components/clientiNoti";
 
 interface RigaRichiesta {
@@ -104,6 +105,7 @@ interface OffertaCliente {
   consegna: string;
   avvisi: string[];
   fonti: string[];
+  ricercaSimili?: string;
 }
 
 function fmtQty(value: number | null): string {
@@ -575,6 +577,7 @@ export default function OfferteV2() {
               File sorgente: {offer.fonti.join(", ")}
             </p>
           )}
+          {offer.ricercaSimili ? <OfferteSimili terminiIniziali={offer.ricercaSimili} /> : null}
           <article className="cliente-offer">
             <header className="co-head">
               <img className="co-logo" src="/logos/trasmec.png" alt="Trasmec" />
