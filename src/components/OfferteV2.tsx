@@ -567,11 +567,6 @@ export default function OfferteV2() {
               Stampa / PDF
             </button>
           </div>
-          {offer.avvisi.map((avviso) => (
-            <div className="warn small" key={avviso}>
-              {avviso}
-            </div>
-          ))}
           {offer.fonti.length > 0 && (
             <p className="indici-hint cliente-fonti">
               File sorgente: {offer.fonti.join(", ")}
