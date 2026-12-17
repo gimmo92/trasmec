@@ -282,6 +282,13 @@ describe("commesseNelTesto", () => {
     expect(COMMESSA_RE.test("CR1548")).toBe(false);
   });
 
+  it("matricole staccate o senza C, ma non frasi qualunque", async () => {
+    const { commesseNelTesto } = await import("@/lib/nasesito");
+    expect(commesseNelTesto(["our machine serial BA 0985 C and AB-1234"])).toEqual(["BA0985C", "AB1234"]);
+    expect(commesseNelTesto(["delivered at 2000 rpm, see as 1234"])).toEqual([]);
+    expect(commesseNelTesto(["Matr. aa1107c"])).toEqual(["AA1107C"]);
+  });
+
   it("al massimo 4 commesse", async () => {
     const { commesseNelTesto } = await import("@/lib/nasesito");
     expect(commesseNelTesto(["BA0001C BA0002C BA0003C BA0004C BA0005C"])).toHaveLength(4);

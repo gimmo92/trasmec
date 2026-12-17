@@ -26,6 +26,11 @@ più Cloudflare Access). Servono due endpoint e un indice.
   - `id`: percorso **relativo** alla cartella Offerte (es. `2026\IT00126SPO00929R01.pdf`)
   - `nome`, `numero` (`IT00126SPO00929`), `revisione` (`R01`)
   - `cliente`: riga prima di "Messrs" o dopo l'indirizzo (best effort, può restare vuoto)
+  - `macchine`: per ogni macchina dell'offerta la **riga blu** in testa alle posizioni:
+    `SPARE PARTS FOR <modello>` e sotto `<matricola>-<disegno>` (es. `TKK24 BRZ STD-V` e
+    `BA0985C-R006769` → matricola `BA0985C`). Matricola = `[AB][A-Z]\d{4}C` (due lettere per
+    l'anno di vendita da AA = 2000, quattro cifre, C). Un'offerta può avere più macchine.
+    È il dato più importante: l'app mette per prime le offerte della stessa macchina.
   - `data`: data offerta `gg/mm/aaaa` (prima data del documento), `ticket`: numero dopo "Internal ref."
   - `modificato` (`aaaa-mm-gg hh:mm`), `testo` (tutto il testo, senza l'intestazione fissa Trasmec:
     Via Bergamo, Tel., Partita IVA, C.C.I.A.A., Cap. Soc., Mail)
@@ -57,7 +62,8 @@ più Cloudflare Access). Servono due endpoint e un indice.
       "modificato": "2026-09-16 10:12",
       "punteggio": 7.4,
       "estratto": "SPARE PARTS FOR TK35HPC\nUPPER BEND 45° FOR TK35HPC STD E05",
-      "trovati": ["TK35HPC", "upper", "bend"]
+      "trovati": ["TK35HPC", "upper", "bend"],
+      "macchine": [{ "matricola": "BE1134C", "modello": "TK35HPC" }]
     }
   ]
 }
@@ -68,7 +74,10 @@ più Cloudflare Access). Servono due endpoint e un indice.
 - `trovati`: i termini di `q` presenti nel testo dell'offerta (confronto senza maiuscole e accenti,
   a inizio parola: "chain" trova "chains"; "BF0779C" trova "BF0779C-R007860"). L'app ci calcola
   il perché del match e la percentuale; se manca, li ricava dall'estratto (meno preciso).
-- L'app fa due chiamate: una con le sole commesse (`q=BF0779 BF0779C`) e una con tutti i termini.
+- L'app fa due chiamate: una con le sole matricole (`q=BF0779 BF0779C`) e una con tutti i termini.
+  Una matricola deve trovare l'offerta anche se nel testo è attaccata al disegno
+  (`BF0779C-R007860`): con FTS5 `unicode61` il trattino separa già i token; in più conviene
+  indicizzare le matricole di `macchine` in una colonna a parte.
 - Nessun risultato → `risultati: []` (non 404). Indice non ancora pronto → 503.
 
 ## 3. `GET /offerte/file?id=<id>`

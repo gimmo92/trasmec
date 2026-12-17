@@ -1804,6 +1804,13 @@ button.danger:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* Matricola e modello in blu, come nella riga zero dell'offerta PDF */
+.simili-macchina {
+  font-size: 12px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
 .visore-motivo {
   flex-basis: 100%;
 }

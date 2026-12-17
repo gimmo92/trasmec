@@ -58,10 +58,11 @@ export const MAX_CODICI = 50;
 export const ORDINE_RE = /^IT\d{5,}[A-Z]{2,4}\d{3,}$/i;
 
 /**
- * Commesse (BB2669C, BF1510C, BE2698, AA1107C, AU0570C): portano alla distinta macchina.
- * Senza la C finale solo le B…: "CR1548" è un disegno, non una commessa.
+ * Matricola della macchina (= commessa): due lettere per l'anno di vendita, da AA (2000) in
+ * avanti (AB, AC… poi BA, BB…), quattro cifre e la C finale: BA0985C, BF1510C, AA1107C.
+ * Spesso scritta senza C (BE2698). Solo A… e B…: "CR1548" o "DV1264" sono disegni.
  */
-export const COMMESSA_RE = /^(B[A-Z]\d{4}[A-Z]?|[A-Z]{2}\d{4}C)$/i;
+export const COMMESSA_RE = /^[AB][A-Z]\d{4}[A-Z]?$/i;
 
 /** Massimo di commesse cercate in automatico per una richiesta cliente. */
 export const MAX_COMMESSE_AUTO = 4;
@@ -74,8 +75,14 @@ export function commesseNelTesto(testi: Array<string | null | undefined>): strin
   const out: string[] = [];
   for (const testo of testi) {
     if (!testo) continue;
-    for (const m of testo.toUpperCase().matchAll(/(?<![A-Z0-9])([A-Z]{2}\d{4}[A-Z]?)(?![A-Z0-9])/g)) {
-      const codice = m[1];
+    // Attaccata (BA0985C, anche minuscola) o staccata in maiuscolo come nelle mail (BA 0985, BA-0985 C).
+    const attaccate = [...testo.toUpperCase().matchAll(/(?<![A-Z0-9])([AB][A-Z]\d{4}C?)(?![A-Z0-9])/g)];
+    const staccate = [...testo.matchAll(/(?<![A-Za-z0-9])([AB][A-Z])[ -](\d{4})(?:[ -]?(C))?(?![A-Za-z0-9])/g)];
+    const trovate = [
+      ...attaccate.map((m) => ({ i: m.index ?? 0, codice: m[1] })),
+      ...staccate.map((m) => ({ i: m.index ?? 0, codice: `${m[1]}${m[2]}${m[3] ?? ""}` })),
+    ].sort((x, y) => x.i - y.i);
+    for (const { codice } of trovate) {
       if (!COMMESSA_RE.test(codice)) continue;
       // BF0779 e BF0779C sono la stessa commessa: tiene la prima forma vista.
       const radice = codice.replace(/C$/, "");
@@ -91,7 +98,7 @@ export function commesseNelTesto(testi: Array<string | null | undefined>): strin
  * Per una commessa senza lettera finale cerchiamo anche la variante con la C.
  */
 export function varianteCommessa(codice: string): string | null {
-  return /^B[A-Z]\d{4}$/i.test(codice) ? `${codice.toUpperCase()}C` : null;
+  return /^[AB][A-Z]\d{4}$/i.test(codice) ? `${codice.toUpperCase()}C` : null;
 }
 
 /** Unisce al risultato del codice quello della sua variante (occorrenze senza doppioni). */

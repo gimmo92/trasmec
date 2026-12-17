@@ -15,6 +15,7 @@ interface OffertaSimile {
   estratto: string;
   stessaCommessa?: boolean;
   percentuale?: number;
+  macchine?: { matricola: string; modello: string }[];
   perche?: { commesse: string[]; codici: string[]; parole: string[] };
 }
 
@@ -39,7 +40,7 @@ function motivo(o: OffertaSimile): string {
   const p = o.perche;
   if (!p) return "";
   const parti = [
-    p.commesse.length ? `stessa commessa ${p.commesse.join(", ")}` : "",
+    p.commesse.length ? `stessa macchina ${p.commesse.join(", ")}` : "",
     p.codici.length ? `codici ${p.codici.join(", ")}` : "",
     p.parole.length ? `pezzi: ${p.parole.join(", ")}` : "",
   ].filter(Boolean);
@@ -48,6 +49,11 @@ function motivo(o: OffertaSimile): string {
 
 function classePercentuale(p: number): string {
   return p >= 70 ? "alta" : p >= 40 ? "media" : "bassa";
+}
+
+/** "TKK24 BRZ STD-V · BA0985C" per ogni macchina dell'offerta. */
+function macchine(o: OffertaSimile): string {
+  return (o.macchine ?? []).map((m) => [m.modello, m.matricola].filter(Boolean).join(" · ")).join("  |  ");
 }
 
 function dettagli(o: OffertaSimile): string {
@@ -162,9 +168,10 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
                   {typeof r.percentuale === "number" && (
                     <span className={`simili-perc ${classePercentuale(r.percentuale)}`}>{r.percentuale}%</span>
                   )}
-                  {r.stessaCommessa && <span className="simili-badge">stessa commessa</span>}
+                  {r.stessaCommessa && <span className="simili-badge">stessa macchina</span>}
                   <span className="nas-msg">{dettagli(r)}</span>
                 </span>
+                {macchine(r) && <span className="simili-macchina">{macchine(r)}</span>}
                 {r.perche && <span className="simili-motivo">{motivo(r)}</span>}
                 {r.estratto && <span className="simili-estratto">{r.estratto}</span>}
               </button>
@@ -235,6 +242,7 @@ function VisoreOfferte({
               <span className={`simili-perc ${classePercentuale(o.percentuale)}`}>{o.percentuale}%</span>
             )}
             <span className="nas-msg">{dettagli(o)}</span>
+            {macchine(o) && <span className="simili-macchina visore-motivo">{macchine(o)}</span>}
             {o.perche && <span className="simili-motivo visore-motivo">{motivo(o)}</span>}
           </div>
           <span className="visore-conta" aria-live="polite">

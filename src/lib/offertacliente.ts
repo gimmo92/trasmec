@@ -1051,7 +1051,7 @@ function drawingFor(hit: SourceHit, query: string): string {
 const SIMILI_SYSTEM = `Leggi una richiesta di ricambi arrivata a Trasmec (trasportatori a catena, coclee, elevatori).
 Servono parole per cercare offerte già fatte per richieste simili. Rispondi SOLO con JSON:
 {"commesse":[],"codici":[],"componenti":[],"cliente":[]}
-- commesse: commessa/matricola della macchina Trasmec, due lettere + quattro cifre + eventuale C (es. "BX1234C"). Solo se scritte.
+- commesse: matricola della macchina Trasmec (è anche il numero di commessa): due lettere che vanno da AA in su secondo l'anno di vendita (AA, AB, AC… BA, BB…), quattro cifre e di solito una C finale, es. "AB1234C", "BX0000C"; il cliente la scrive anche staccata ("AB 1234") o senza C. Solo se scritta: mai inventarla. È la cosa più importante.
 - codici: codici disegno o articolo dei pezzi scritti nella richiesta (es. "R009999", "C009999") e il modello macchina (es. "TK99HP").
 - componenti: i pezzi chiesti, in INGLESE tecnico breve come nelle offerte Trasmec (es. "drive sprocket", "conveyor chain", "screw shaft", "upper bend", "bearing").
 - cliente: nomi di aziende, persone, città presenti nella richiesta (servono per ESCLUDERLI dalla ricerca).

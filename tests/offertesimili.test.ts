@@ -57,7 +57,7 @@ describe("terminiPerSimili", () => {
 
 describe("unisciRisultati", () => {
   const o = (id: string): OffertaSimile => ({
-    id: `${id}.pdf`, nome: `${id}.pdf`, numero: id, revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, estratto: "", trovati: [],
+    id: `${id}.pdf`, nome: `${id}.pdf`, numero: id, revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, estratto: "", trovati: [], macchine: [],
   });
   it("prima la stessa commessa, senza doppioni", () => {
     const r = unisciRisultati([o("A")], [o("B"), o("A"), o("C")], 10);
@@ -86,7 +86,7 @@ describe("calcolaMatch e conPunteggio", () => {
 
   it("senza trovati dal gateway li ricava dall'estratto, e ordina per percentuale", async () => {
     const { conPunteggio } = await import("@/lib/offertesimili");
-    const base = { revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, trovati: [] as string[] };
+    const base = { revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, trovati: [] as string[], macchine: [] };
     const r = conPunteggio(["screw", "shaft", "bearing"], [
       { ...base, id: "A.pdf", nome: "A.pdf", numero: "A", estratto: "BEARING UCF 212" },
       { ...base, id: "B.pdf", nome: "B.pdf", numero: "B", estratto: "SCREW SHAFT Ø950 WITH LEFT SPIRALS" },
@@ -96,6 +96,19 @@ describe("calcolaMatch e conPunteggio", () => {
       ["A", 33],
     ]);
     expect(r[0].trovati).toEqual(["screw", "shaft"]);
+  });
+});
+
+describe("macchine dell'offerta", () => {
+  it("legge modello e matricola dalla riga blu dell'estratto", async () => {
+    const { leggiMacchine } = await import("@/lib/offertesimili");
+    expect(leggiMacchine(undefined, "SPARE PARTS FOR TKK24 BRZ STD-V\nBA0985C-R006769\nOPTION A: KIT OF SECTORS")).toEqual([
+      { matricola: "BA0985C", modello: "TKK24 BRZ STD-V" },
+    ]);
+    expect(leggiMacchine([{ matricola: "bf1510c", modello: "TK35HPC" }], "")).toEqual([
+      { matricola: "BF1510C", modello: "TK35HPC" },
+    ]);
+    expect(leggiMacchine(undefined, "KIT-SET-R10-P142 A004023")).toEqual([]);
   });
 });
 

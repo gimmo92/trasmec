@@ -142,6 +142,8 @@ export interface OffertaSimile {
   trovati: string[];
   /** Quanto dell'oggetto della richiesta si ritrova nell'offerta, 0–100. */
   percentuale?: number;
+  /** Macchine dell'offerta (riga blu "SPARE PARTS FOR <modello>" + "<matricola>-<disegno>"). */
+  macchine: { matricola: string; modello: string }[];
   /** Perché combacia: cosa della richiesta c'è nell'offerta, diviso per tipo. */
   perche?: { commesse: string[]; codici: string[]; parole: string[] };
 }
@@ -166,6 +168,33 @@ export function idValido(id: unknown): id is string {
   return !id.split(/[\\/]/).some((parte) => parte === ".." || parte === ".");
 }
 
+/**
+ * Macchine dell'offerta: dal gateway, o dall'estratto ("SPARE PARTS FOR TKK24 BRZ STD-V" e sotto
+ * "BA0985C-R006769"). Senza modello resta solo la matricola.
+ */
+export function leggiMacchine(raw: unknown, estratto: string): { matricola: string; modello: string }[] {
+  const out: { matricola: string; modello: string }[] = [];
+  const aggiungi = (matricola: string, modello: string) => {
+    const m = matricola.toUpperCase().trim();
+    if (!/^[AB][A-Z]\d{4}C?$/.test(m) || out.some((x) => x.matricola === m)) return;
+    out.push({ matricola: m, modello: modello.trim().slice(0, 60) });
+  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item && typeof item === "object") {
+        const r = item as Record<string, unknown>;
+        aggiungi(testo(r.matricola), testo(r.modello));
+      } else aggiungi(testo(item), "");
+    }
+    if (out.length) return out;
+  }
+  for (const m of estratto.matchAll(/SPARE\s+PARTS?\s+FOR\s+([^\n]+)\s*\n\s*([AB][A-Z]\d{4}C?)(?![A-Z0-9])/gi)) {
+    aggiungi(m[2], m[1]);
+  }
+  for (const m of estratto.matchAll(/(?<![A-Z0-9])([AB][A-Z]\d{4}C)(?=-[A-Z]{1,2}\d)/gi)) aggiungi(m[1], "");
+  return out;
+}
+
 export function leggiRispostaSimili(json: unknown): EsitoSimili {
   const raw = json && typeof json === "object" ? (json as Record<string, unknown>) : {};
   const lista = Array.isArray(raw.risultati) ? raw.risultati : Array.isArray(json) ? json : [];
@@ -188,6 +217,7 @@ export function leggiRispostaSimili(json: unknown): EsitoSimili {
       punteggio: Number(r.punteggio) || 0,
       estratto: testo(r.estratto).slice(0, 600),
       trovati: Array.isArray(r.trovati) ? r.trovati.map(testo).filter(Boolean).slice(0, MAX_TERMINI) : [],
+      macchine: leggiMacchine(r.macchine, testo(r.estratto)),
     });
   }
   return {
