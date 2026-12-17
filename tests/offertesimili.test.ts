@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { idValido, leggiRispostaSimili, MAX_TERMINI, terminiRicerca } from "@/lib/offertesimili";
-import { NasErrore, offerteSimili, scaricaOfferta } from "@/lib/nas";
+import {
+  idValido,
+  leggiRispostaSimili,
+  MAX_TERMINI,
+  terminiPerSimili,
+  terminiRicerca,
+  unisciRisultati,
+  type OffertaSimile,
+} from "@/lib/offertesimili";
+import { cercaOfferteSimili, NasErrore, offerteSimili, scaricaOfferta } from "@/lib/nas";
 
 describe("terminiRicerca", () => {
   it("mette prima i codici e toglie le parole vuote", () => {
@@ -30,6 +38,31 @@ describe("terminiRicerca", () => {
 
   it("parole col trattino che non sono codici si spezzano", () => {
     expect(terminiRicerca(["left-hand spirals"])).toEqual(["left", "hand", "spirals"]);
+  });
+});
+
+describe("terminiPerSimili", () => {
+  it("commessa (con la variante C) prima, poi i pezzi, mai il cliente", () => {
+    const t = terminiPerSimili({
+      commesse: ["BF0779"],
+      componenti: ["Kronospan drive sprocket", "conveyor chain"],
+      escludi: ["KRONOSPAN UA LLC"],
+    });
+    expect(t.slice(0, 2)).toEqual(["BF0779", "BF0779C"]);
+    expect(t).toEqual(expect.arrayContaining(["drive", "sprocket", "conveyor", "chain"]));
+    expect(t).not.toContain("kronospan");
+  });
+});
+
+describe("unisciRisultati", () => {
+  const o = (id: string): OffertaSimile => ({
+    id: `${id}.pdf`, nome: `${id}.pdf`, numero: id, revisione: "", cliente: "", data: "", ticket: "", modificato: "", punteggio: 1, estratto: "",
+  });
+  it("prima la stessa commessa, senza doppioni", () => {
+    const r = unisciRisultati([o("A")], [o("B"), o("A"), o("C")], 10);
+    expect(r.map((x) => x.numero)).toEqual(["A", "B", "C"]);
+    expect(r[0].stessaCommessa).toBe(true);
+    expect(r[1].stessaCommessa).toBeUndefined();
   });
 });
 
@@ -91,6 +124,20 @@ describe("gateway /offerte", () => {
   it("endpoint assente sul gateway → non-trovato", async () => {
     fetchMock.mockResolvedValue(new Response("", { status: 404 }));
     await expect(offerteSimili(["x123"])).rejects.toMatchObject({ tipo: "non-trovato" });
+  });
+
+  it("cercaOfferteSimili: prima la ricerca per commessa, poi quella completa", async () => {
+    const risposta = (ids: string[]) =>
+      new Response(JSON.stringify({ risultati: ids.map((id) => ({ id: `${id}.pdf`, nome: `${id}.pdf` })) }), { status: 200 });
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes("chain") ? risposta(["ALTRA", "STESSA"]) : risposta(["STESSA"])
+    );
+    const esito = await cercaOfferteSimili(["BF0779", "BF0779C", "chain"]);
+    expect(String(fetchMock.mock.calls.find((c) => !String(c[0]).includes("chain"))?.[0])).toContain("q=BF0779%20BF0779C&");
+    expect(esito.risultati.map((r) => [r.numero, Boolean(r.stessaCommessa)])).toEqual([
+      ["STESSA", true],
+      ["ALTRA", false],
+    ]);
   });
 
   it("scaricaOfferta rifiuta id fuori cartella senza chiamare il gateway", async () => {

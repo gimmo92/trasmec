@@ -13,6 +13,7 @@ interface OffertaSimile {
   modificato: string;
   punteggio: number;
   estratto: string;
+  stessaCommessa?: boolean;
 }
 
 /** Cosa cercare: termini già pronti (offerta generata) oppure la richiesta del cliente. */
@@ -140,6 +141,7 @@ export default function OfferteSimili({ richiesta }: { richiesta: RichiestaSimil
                     {r.numero}
                     {r.revisione ? ` ${r.revisione}` : ""}
                   </strong>
+                  {r.stessaCommessa && <span className="simili-badge">stessa commessa</span>}
                   <span className="nas-msg">{dettagli(r)}</span>
                 </span>
                 {r.estratto && <span className="simili-estratto">{r.estratto}</span>}

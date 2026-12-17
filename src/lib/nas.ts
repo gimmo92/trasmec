@@ -1,6 +1,14 @@
 import "server-only";
 import { leggiRispostaCerca, MAX_CODICI, type NasRisultato } from "./nasesito";
-import { idValido, leggiRispostaSimili, MAX_RISULTATI, MAX_TERMINI, type EsitoSimili } from "./offertesimili";
+import {
+  commesseDeiTermini,
+  idValido,
+  leggiRispostaSimili,
+  MAX_RISULTATI,
+  MAX_TERMINI,
+  unisciRisultati,
+  type EsitoSimili,
+} from "./offertesimili";
 
 /**
  * Client del gateway NAS Trasmec (sola lettura, dietro Cloudflare Tunnel).
@@ -134,6 +142,19 @@ export async function offerteSimili(termini: string[], n = 10): Promise<EsitoSim
     throw new NasErrore("risposta", "Risposta del NAS non leggibile.");
   }
   return leggiRispostaSimili(json);
+}
+
+/**
+ * Offerte simili con la commessa al primo posto: prima quelle che citano la stessa
+ * commessa/matricola, poi le altre simili a parole (pezzi, descrizioni).
+ */
+export async function cercaOfferteSimili(termini: string[], n = 10): Promise<EsitoSimili> {
+  const commesse = commesseDeiTermini(termini);
+  const [stessa, simili] = await Promise.all([
+    commesse.length ? offerteSimili(commesse, n) : Promise.resolve(null),
+    offerteSimili(termini, n),
+  ]);
+  return { ...simili, risultati: unisciRisultati(stessa?.risultati ?? [], simili.risultati, n) };
 }
 
 /** GET /offerte/file: il PDF di un'offerta vecchia. `id` viene da una risposta di /offerte/simili. */

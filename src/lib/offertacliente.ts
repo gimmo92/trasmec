@@ -6,7 +6,7 @@ import { extractPdfTextFromBuffer } from "./orderpdf";
 import type { DistintaComponent, DistintaFile, DistintaSection, RuotaSettori, SourceHit } from "./sorgente";
 import { findSource, sourceFromUpload, type SorgenteCaricato } from "./sorgente";
 import { priceArticle } from "./ypri";
-import { terminiRicerca } from "./offertesimili";
+import { terminiPerSimili } from "./offertesimili";
 import { commesseNelTesto } from "./nasesito";
 import { sorgentiDalNas } from "./nasimport";
 
@@ -1048,19 +1048,57 @@ function drawingFor(hit: SourceHit, query: string): string {
   return "";
 }
 
+const SIMILI_SYSTEM = `Leggi una richiesta di ricambi arrivata a Trasmec (trasportatori a catena, coclee, elevatori).
+Servono parole per cercare offerte già fatte per richieste simili. Rispondi SOLO con JSON:
+{"commesse":[],"codici":[],"componenti":[],"cliente":[]}
+- commesse: commessa/matricola della macchina Trasmec, due lettere + quattro cifre + eventuale C (es. "BX1234C"). Solo se scritte.
+- codici: codici disegno o articolo dei pezzi scritti nella richiesta (es. "R009999", "C009999") e il modello macchina (es. "TK99HP").
+- componenti: i pezzi chiesti, in INGLESE tecnico breve come nelle offerte Trasmec (es. "drive sprocket", "conveyor chain", "screw shaft", "upper bend", "bearing").
+- cliente: nomi di aziende, persone, città presenti nella richiesta (servono per ESCLUDERLI dalla ricerca).
+Niente quantità, prezzi, saluti, numeri di ticket.`;
+
+/** Claude veloce: commesse, codici e pezzi (in inglese) dalla richiesta, per le offerte simili. */
+async function leggiPerSimili(testo: string): Promise<{ commesse: string[]; codici: string[]; componenti: string[]; cliente: string[] }> {
+  const risposta = await askClaude({
+    system: SIMILI_SYSTEM,
+    prompt: testo.slice(0, 8000),
+    model: process.env.ANTHROPIC_MODEL_VELOCE || "claude-haiku-5-5",
+    maxTokens: 600,
+  });
+  const json = jsonObject(risposta);
+  const lista = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 20) : []);
+  return { commesse: lista(json.commesse), codici: lista(json.codici), componenti: lista(json.componenti), cliente: lista(json.cliente) };
+}
+
 /**
- * Termini per cercare le offerte simili prima di generare l'offerta: dalla richiesta del ticket
- * (senza il resto del thread), oggetto, commessa e pezzi scritti a mano.
+ * Termini per cercare le offerte simili prima di generare l'offerta: prima la commessa/matricola
+ * della macchina, poi codici e descrizioni dei pezzi chiesti. Mai il cliente.
  */
-export function terminiSimiliDaMail(input: {
+export async function terminiSimiliDaMail(input: {
   email: { subject: string; text: string };
   commessa?: string;
   righe?: string[];
-}): string[] {
+}): Promise<string[]> {
   const { subject, text } = input.email;
   const ticket = subject.match(/\{(\d{6,})\}/)?.[1] ?? text.match(/\{(\d{6,})\}/)?.[1] ?? "";
   const richiesta = ticketRequest(text, ticket) || customerRequest(text);
-  return terminiRicerca([input.commessa, ...(input.righe ?? []), subject, richiesta]);
+  const commesse = [input.commessa, subject, richiesta];
+  const componenti: string[] = [...(input.righe ?? [])];
+  const escludi: string[] = [companyOf(text).nome];
+  let letta = false;
+  if (isApiKeyConfigured() && `${subject}${richiesta}`.trim().length > 20) {
+    try {
+      const l = await leggiPerSimili(`OGGETTO: ${subject}\n\n${richiesta}`);
+      commesse.push(...l.commesse);
+      componenti.push(...l.codici, ...l.componenti);
+      escludi.push(...l.cliente);
+      letta = true;
+    } catch {
+      // Senza Claude: parole prese dal testo della richiesta.
+    }
+  }
+  if (!letta) componenti.push(richiesta);
+  return terminiPerSimili({ commesse: commesseNelTesto(commesse), componenti, escludi });
 }
 
 export async function buildOffertaCliente(input: {
@@ -1381,13 +1419,12 @@ export async function buildOffertaCliente(input: {
     consegna: `ESTIMATED TIME READY: ${giorni} WORKING DAYS AFTER ORDER RECEIPT`,
     avvisi,
     fonti,
-    ricercaSimili: terminiRicerca([
-      macchina,
-      matricola,
-      email.subject,
-      ...richieste.map((row) => row.componente),
-      ...righe.map((row) => `${row.articolo} ${row.disegno} ${row.descrizione}`),
-    ]).join(" "),
+    // Offerte simili: stessa commessa/matricola prima, poi i pezzi; il cliente non conta.
+    ricercaSimili: terminiPerSimili({
+      commesse: commesseNelTesto([input.commessa, lettura?.commessa, lettura?.matricola, matricola, corpus]),
+      componenti: [macchina, ...richieste.map((row) => row.componente), ...righe.map((row) => row.descrizione)],
+      escludi: [lettura?.cliente, party.nome, meta?.cliente, lettura?.attenzione],
+    }).join(" "),
   };
 }
 

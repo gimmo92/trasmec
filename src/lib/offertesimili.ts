@@ -1,3 +1,5 @@
+import { commesseNelTesto, varianteCommessa } from "./nasesito";
+
 /**
  * Offerte simili sul NAS: dalla richiesta del cliente ai termini da cercare nelle offerte
  * già fatte (PDF IT00126SPO… in "Archiviazione SAGE\Vendita Ricambi\Offerte"), e lettura
@@ -79,6 +81,45 @@ export function terminiDaTesto(testo: string): string[] {
   return terminiRicerca([testo]);
 }
 
+/** Commesse con la variante con la C (BF0779 → BF0779, BF0779C): nell'offerta c'è "BF0779C-R…". */
+export function conVarianti(commesse: string[]): string[] {
+  const out: string[] = [];
+  for (const c of commesse) {
+    for (const v of [c.toUpperCase(), varianteCommessa(c)]) if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Parole del nome cliente (o di persone) da non cercare: "KRONOSPAN UA LLC" → kronospan. */
+function paroleDa(escludi: Array<string | null | undefined>): Set<string> {
+  const out = new Set<string>();
+  for (const t of escludi) for (const p of terminiRicerca([t])) out.add(p.toLowerCase());
+  return out;
+}
+
+/**
+ * Termini per le offerte simili, in ordine di importanza: prima le commesse/matricole della
+ * macchina (BF0779C), poi gli altri codici e le descrizioni dei pezzi. Mai il cliente: offerte
+ * allo stesso cliente per altre macchine non sono "simili".
+ */
+export function terminiPerSimili(p: {
+  commesse: string[];
+  componenti: Array<string | null | undefined>;
+  escludi?: Array<string | null | undefined>;
+}): string[] {
+  const commesse = conVarianti(p.commesse);
+  const vietate = paroleDa(p.escludi ?? []);
+  const resto = terminiRicerca(p.componenti).filter(
+    (t) => !vietate.has(t.toLowerCase()) && !commesse.includes(t.toUpperCase())
+  );
+  return [...commesse, ...resto].slice(0, MAX_TERMINI);
+}
+
+/** Commesse fra i termini (anche scritte dall'operatore nel campo di ricerca). */
+export function commesseDeiTermini(termini: string[]): string[] {
+  return conVarianti(commesseNelTesto([termini.join(" ")]));
+}
+
 export interface OffertaSimile {
   /** Percorso relativo alla cartella offerte: identifica il PDF per aprirlo. */
   id: string;
@@ -95,6 +136,8 @@ export interface OffertaSimile {
   punteggio: number;
   /** Righe dell'offerta che contengono i termini cercati. */
   estratto: string;
+  /** Offerta fatta per la stessa commessa/matricola della richiesta. */
+  stessaCommessa?: boolean;
 }
 
 export interface EsitoSimili {
@@ -145,4 +188,13 @@ export function leggiRispostaSimili(json: unknown): EsitoSimili {
     indicizzate: Number(raw.indicizzate) || 0,
     aggiornato: testo(raw.aggiornato),
   };
+}
+
+/** Prima le offerte della stessa commessa, poi le altre simili a parole; senza doppioni. */
+export function unisciRisultati(stessa: OffertaSimile[], simili: OffertaSimile[], max = 10): OffertaSimile[] {
+  const visti = new Set<string>();
+  const out: OffertaSimile[] = [];
+  for (const r of stessa) if (!visti.has(r.id) && visti.add(r.id)) out.push({ ...r, stessaCommessa: true });
+  for (const r of simili) if (!visti.has(r.id) && visti.add(r.id)) out.push(r);
+  return out.slice(0, max);
 }

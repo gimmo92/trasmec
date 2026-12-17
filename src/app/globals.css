@@ -1766,6 +1766,15 @@ button.danger:hover:not(:disabled) {
   font-size: 13px;
 }
 
+.simili-badge {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--green);
+  color: var(--green);
+  white-space: nowrap;
+}
+
 .simili-estratto {
   color: var(--muted);
   font-size: 12px;
